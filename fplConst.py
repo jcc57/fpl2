@@ -245,8 +245,12 @@ def loadVermerk(data, vm, op=None, hhDict=None):
         line[19] = ele[6]  # Typ
         art1 = re.findall(r"art=(.*?),", ele[7])
         art2 = re.findall(r"kennung=(.{3})", ele[7] )
-        line[20] = art1[0] # ele[12]  # Verbindlich Zweckgebunden V
-        line[21] = art2[0] #
+        if len(art1) > 0 and len(art2) > 0:
+            line[20] = art1[0] # ele[12]  # Verbindlich Zweckgebunden V
+            line[21] = art2[0] #
+        else:
+            line[20] = ele[7]
+            line[21] = ""
         line[22] = " " + str(ele[8]) + " " # Nr
         line[23] = ele[9].replace("NrX","Nr.")  # Text
         if len(ele[10]) > 0: # Erläuterungen
@@ -282,8 +286,12 @@ def loadVermerk(data, vm, op=None, hhDict=None):
             line[19] = ele[6]  # Typ
             art1 = re.findall(r"art=(.*?),", ele[7])
             art2 = re.findall(r"kennung=(.{3})", ele[7])
-            line[20] = art1[0]  # ele[12]  # Verbindlich Zweckgebunden V
-            line[21] = art2[0]  #
+            if len(art1) > 0 and len(art2) > 0:
+                line[20] = art1[0]  # ele[12]  # Verbindlich Zweckgebunden V
+                line[21] = art2[0]  #
+            else:
+                line[20] = ele[7]  # ele[12]  # Verbindlich Zweckgebunden V
+                line[21] = ""
             line[22] = str(ele[8]) + " "  # Nr
             # ab hier
             line[27] = "Q" + ele1[0]
@@ -305,8 +313,12 @@ def loadVermerk(data, vm, op=None, hhDict=None):
             line[19] = ele[6]  # Typ
             art1 = re.findall(r"art=(.*?),", ele[7])
             art2 = re.findall(r"kennung=(.{3})", ele[7])
-            line[20] = art1[0]  # ele[12]  # Verbindlich Zweckgebunden V
-            line[21] = art2[0]  #
+            if len(art1) > 0 and len(art2) > 0:
+                line[20] = art1[0]  # ele[12]  # Verbindlich Zweckgebunden V
+                line[21] = art2[0]
+            else:
+                line[20] = ele[7]  #art2[0]  #art1[0]  # ele[12]  # Verbindlich Zweckgebunden V
+                line[21] = ""
             line[22] = str(ele[8]) + " "  # Nr
             # ab hier
             line[27] = "Z" + ele1[0]
@@ -470,6 +482,10 @@ class neon():
             #          erlList 10, erl(..frei) 11, vb 12, erlInfo 13] # in analyse from 14  from t0 15 rest 16
             art1 = re.findall(r"art=(.*?),", ele[7])
             art2 = re.findall(r"kennung=(.{3})", ele[7])
+            if len(art1) == 0 :
+                art1 = [" "]
+            if len(art2) == 0 :
+                art2 = [" "]
             self.wc("Vm.Anker", ele[0])  #
             self.wc("Vm.Typ", ele[6])  #
             self.wc("Vm.Art",art1[0])  # 20
@@ -524,8 +540,8 @@ class neon():
         self.wc("erl.Epl",ele[1][0:2])  # adr
         self.wc("erl.Kap",ele[1][2:4])  # adr
         if len(ele[1]) == 6:
-            logger.info(f"   -- Erlaeuterung {x}")
-            logger.info(f"   -- Erlaeuterung {ele}")
+            #logger.info(f"   -- Erlaeuterung {x}")
+            #logger.info(f"   -- Erlaeuterung {ele}")
             self.wc("erl.Tgr",ele[1][4:7])  # adr
         else:
             self.wc("erl.Tgr","")  # adr
