@@ -7,11 +7,11 @@ import os
 import csv
 import logging
 import re
-from hHh import Hobjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkH # , VermerkTitel
+from hHh import Hobjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkH , VermerkTitel
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
-max = 51
+max = 70
 
 def writeCSV(codeData, valueData, filename="test2.csv"):
     """
@@ -24,7 +24,7 @@ def writeCSV(codeData, valueData, filename="test2.csv"):
     if len(valueData) == 0 or len(codeData) == 0:
         return
     try:
-        if (filename == "test2.csv"):
+        if (filename == filename):
             if os.path.exists(filename):
                 os.remove(filename)
         print(f"Successfully deleted {filename} ")
@@ -88,17 +88,22 @@ class Fpl2CSV():
         #code = [list(self.colDict.keys())]
         writeCSV([self.code], self.data,filename="test2.csv")
         #logger.info(f"data {self.data}")
+    def writeProt(code,value):
+        #code = [list(self.colDict.keys())]
+        writeCSV([code], value,filename="prot.csv")
+        #logger.info(f"data {self.data}")
 
     def loadVorspann(self,ref):
         # linke identische Spalte versuchen zu laden
-        self.wc("Haushaltsstelle", ref.adr)  # adr
         self.wc("Epl", ref.getEpl())
         self.wc("Kap", ref.getKap())
+        self.wc("EplKap", ref.getEpl()+ref.getKap())
         self.wc("Tgr", ref.getTgr())
+        self.wc("Titel", ref.adr)  # adr
+        self.wc("Hgr", ref.adr[4:5])  # adr
+        self.wc("Ogr", ref.adr[4:6])  # adr
+        self.wc("Grp", ref.adr[4:7])  # adr
         self.wc("EA", ref.getEA())
-        #self.wc("Funktion", ref.funktion)
-        #self.wc("Flex", ref.flexKennzeichen)
-        #self.wc("Bereich", ref.bereichsKennzeichen)
 
 
     def loadTitel(self,ref):
@@ -113,10 +118,12 @@ class Fpl2CSV():
         self.wc("Soll (Ausgaben)",ref.betragA)  # ansatz
         self.wc("Reste",ref.betragR)  # ansatz
         self.wc("Status",ref.status)  # ansatz
+        self.wc("Vorjahr",ref.getVorjahrMV())  # ansatz
+        self.wc("Vorjahr Ansatz",ref.getVorjahrMVAnteil())  # ansatz
         self.wc("Anz. Vermerke",ref.getAnzVermerk())  # ansatz
         self.wc("Anz. Erl.",ref.getAnzErl())  # ansatz
 
-        self.writeLine()
+    def loadTitelVE(self,ref):
         tmp = False
         for ele in ref.ve:
             tmp = True
@@ -125,9 +132,11 @@ class Fpl2CSV():
             self.wc("VE Jahr", ele[0])  # ansatz
             self.wc("VE Ansatz", ele[1])  # ansatz
             self.writeLine()
+
         if not tmp:
             self.wc("VE Jahr", "")  # ansatz
             self.wc("VE Ansatz", "")  # ansatz
+
 
     #logger.info(self.code)
 
@@ -141,11 +150,15 @@ class Fpl2CSV():
             self.wc("Vm.Nr"," " + ref.nr) # 22
             self.wc("Vm.Text",ref.text)
             self.wc("Vm.Erläuterug", ref.getErlInfo())  # 24
+            self.wc("Vm.XZahl",ref.anzahlSaetze)
             self.wc("Vm.Zuordnung","")
             self.wc("Vm.verbindlich",ref.verbindlich)  # 26
-            self.writeLine()
+            self.wc("Vm.BetragInfo",ref.betrag)  # 26
+            self.wc("Vm.Kategorie",ref.cat)  # 26
+            self.wc("Vm.von",ref.cata)  # 26
+            self.wc("Vm.nach",ref.catb)  # 26
 
-    def loadVermerkTitel(self,ref):
+    def loadVermerkH(self,ref):
         if ref.richtung == "Q":
             text = "quelle"
         else:
@@ -155,9 +168,14 @@ class Fpl2CSV():
         self.wc("Vh.Quelle/Ziel", ref.richtung + ref.vz)
         self.wc("Vh.Vermerk bei", ref.hhObjektRef.hhObjektRef.otyp)
         self.wc("Vh.Ebene", ref.outType)
-        self.wc("Vh.Titel", ref.getHaushaltsobjekt())
+        self.wc("Vh.Objekt", ref.getHaushaltsobjekt())
+        self.wc("Vh.Anzahl", str(ref.getAnzahlTitel()))
+        self.wc("Vh.Titel", str(ref.getTitelNr()))
         self.wc("Vh.Info zu Flex", ref.flex)
-        self.writeLine()
+
+    def loadVermerkTitel(self,ref):
+        self.wc(self.info, "v_titel")
+        self.wc("Vh.Titel", ref.titel + " " + ref.erl)
 
     def loadErlaeuterung(self,ref):
         self.wc(self.info, "erlaeuterung")
@@ -178,7 +196,6 @@ class Fpl2CSV():
         self.wc("erl.ErlAnsatz", ref.erlBetrag)  # ansatzr
         self.wc("erl.Status Erl.",ref.status) # VermerkNr
         self.wc("erl.VermerkNr", "") # VermerkNr
-        self.writeLine()
 
     def loadNonTitel(self,v,hhDict=None):
         # nur Vermerke übernehmen
@@ -243,9 +260,28 @@ class Fpl2CSV():
             self.loadTgr(ref)
         elif isinstance(ref, Titel):
             self.loadTitel(ref)
+            self.writeLine()
+            self.loadTitelVE(ref)
         elif isinstance(ref, Vermerk):
+            if isinstance(ref.hhObjektRef, Titel):
+                self.loadTitel(ref.hhObjektRef)
             self.loadVermerk(ref)
+            self.writeLine()
         elif isinstance(ref, VermerkH):
-            self.loadVermerkTitel(ref)
+            if isinstance(ref.hhObjektRef, Titel):
+                self.loadTitel(ref.hhObjektRef.hhObjektRef)
+            self.loadVermerk(ref.hhObjektRef)
+            self.loadVermerkH(ref)
+            self.writeLine()
         elif isinstance(ref, Erl):
+            if isinstance(ref.hhObjektRef, Titel):
+                self.loadTitel(ref.hhObjektRef)
             self.loadErlaeuterung(ref)
+            self.writeLine()
+        elif isinstance(ref, VermerkTitel):
+            self.loadVermerk(ref.hhObjektRef.hhObjektRef)
+            self.loadVermerkH(ref.hhObjektRef)
+            self.loadVermerkTitel(ref)
+            self.writeLine()
+
+
