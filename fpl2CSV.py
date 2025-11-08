@@ -7,8 +7,8 @@ import os
 import csv
 import logging
 import re
-from hHh import Hobjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkH , VermerkTitel
-
+from hHh import HaushaltsObjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt , VermerkTitel
+from fpl2util import Const
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 max = 70
@@ -53,6 +53,7 @@ def writeCSV(codeData, valueData, filename="test2.csv"):
         for tupel in valueData:
             #logger.info(f"writeCSV Data {tupel=}")
             csv_writer.writerows(tupel)
+            #csv_writer.writerows([f'"{wert}"' for wert in tupel])
     logger.info(f"Erstellt {filename} mit {len(valueData[0])} Zeilen ")
 
 class Fpl2CSV():
@@ -61,7 +62,7 @@ class Fpl2CSV():
         self.data = []
         self.line = [""] * max
         self.firstLine = []
-        self.colDict = {} # "attribut", nr
+        self.colDict = {} # "attribut", vermerkNr
         self.code = []
         self.hhDict = {}
         self.nr = -1
@@ -84,9 +85,10 @@ class Fpl2CSV():
     def writeLine(self):
         self.data.append(self.line)
         self.line = [""] * max
-    def writeIt(self):
+    def writeIt(self,filename="test2"):
+        filename = filename + ".csv"
         #code = [list(self.colDict.keys())]
-        writeCSV([self.code], self.data,filename="test2.csv")
+        writeCSV([self.code], self.data,filename=filename)
         #logger.info(f"data {self.data}")
     def writeProt(code,value):
         #code = [list(self.colDict.keys())]
@@ -99,7 +101,7 @@ class Fpl2CSV():
         self.wc("Kap", ref.getKap())
         self.wc("EplKap", ref.getEpl()+ref.getKap())
         self.wc("Tgr", ref.getTgr())
-        self.wc("Titel", ref.adr)  # adr
+        self.wc("Titel", ref.getAdrCSV())  # adr
         self.wc("Hgr", ref.adr[4:5])  # adr
         self.wc("Ogr", ref.adr[4:6])  # adr
         self.wc("Grp", ref.adr[4:7])  # adr
@@ -117,11 +119,15 @@ class Fpl2CSV():
         self.wc("Soll (Einnahmen)",ref.betragE)  # ansatz
         self.wc("Soll (Ausgaben)",ref.betragA)  # ansatz
         self.wc("Reste",ref.betragR)  # ansatz
+        self.wc("Sperre",ref.getGesperrt())  # ansatz
+        self.wc("Übertragbarkeit",ref.getGesperrt())  # ansatz
         self.wc("Status",ref.status)  # ansatz
         self.wc("Vorjahr",ref.getVorjahrMV())  # ansatz
         self.wc("Vorjahr Ansatz",ref.getVorjahrMVAnteil())  # ansatz
-        self.wc("Anz. Vermerke",ref.getAnzVermerk())  # ansatz
+        self.wc("Anz.Vermerke",ref.getAnzBottom())  # ansatz
         self.wc("Anz. Erl.",ref.getAnzErl())  # ansatz
+        self.wc("Anz.extVermerke",ref.getAnzAnyVermerke())  # ansatz
+        self.wc("extVermerke",ref.getAnyVermerke())  # ansatz
 
     def loadTitelVE(self,ref):
         tmp = False
@@ -147,13 +153,15 @@ class Fpl2CSV():
             self.wc("Vm.Typ", ref.vermerkTyp) #
             self.wc("Vm.Art",ref.vermerkArt)  # 20
             self.wc("Vm.Kennung",ref.vermerkKennung)  # 21
-            self.wc("Vm.Nr"," " + ref.nr) # 22
+            self.wc("Vm.Nr"," " + ref.vermerkNr) # 22
             self.wc("Vm.Text",ref.text)
-            self.wc("Vm.Erläuterug", ref.getErlInfo())  # 24
-            self.wc("Vm.XZahl",ref.anzahlSaetze)
+            self.wc("Vm.zu Erläuterug", ref.getErlInfo())  # 24
+            self.wc("Vm.Anzahl",ref.anzahlSaetze)
             self.wc("Vm.Zuordnung","")
             self.wc("Vm.verbindlich",ref.verbindlich)  # 26
-            self.wc("Vm.BetragInfo",ref.betrag)  # 26
+            self.wc("Vm.BetragInfo",ref.getBetrag())  # 26
+            self.wc("Vm.Q-Titel",str(ref.qNetto))  # 26
+            self.wc("Vm.Z-Titel",str(ref.zNetto)) # 26
             self.wc("Vm.Kategorie",ref.cat)  # 26
             self.wc("Vm.von",ref.cata)  # 26
             self.wc("Vm.nach",ref.catb)  # 26
@@ -190,7 +198,7 @@ class Fpl2CSV():
             self.wc("erl.Tgr","")  # adr
         self.wc("erl.Adresse",ref.hhObjektRef.getPk())  # adr
 
-        self.wc("erl.ErlNr", " " +str(ref.erlNr))  # nr
+        self.wc("erl.ErlNr", " " +str(ref.erlNr))  # vermerkNr
         #self.wc("erl.ErlNrNeu", " "+ str(ele[3]))  # nrneu
         self.wc("erl.ErlText", ref.text)  # text
         self.wc("erl.ErlAnsatz", ref.erlBetrag)  # ansatzr
@@ -267,7 +275,7 @@ class Fpl2CSV():
                 self.loadTitel(ref.hhObjektRef)
             self.loadVermerk(ref)
             self.writeLine()
-        elif isinstance(ref, VermerkH):
+        elif isinstance(ref, VermerkObjekt):
             if isinstance(ref.hhObjektRef, Titel):
                 self.loadTitel(ref.hhObjektRef.hhObjektRef)
             self.loadVermerk(ref.hhObjektRef)

@@ -107,7 +107,7 @@ def getFieldList():
     fieldList.append("frei") #
     fieldList.append("frei") #34
     fieldList.append("frei")
-    # E typ, adr, nr,"", text, ansatz
+    # E typ, adr, vermerkNr,"", text, ansatz
     fieldList.append("erl.Typ") #36
     fieldList.append("erl.Adresse")
     fieldList.append("erl.ErlNr") #38
@@ -197,7 +197,7 @@ def loadTitel(data, v, hhDict=None):
         data.append(line)
     vm = v[3]  # vermerk
     loadVermerk(data, vm, hhDict=hhDict)
-    #                         erlOut2.append([typ, adr, nr,"", text, ansatz,""])
+    #                         erlOut2.append([typ, adr, vermerkNr,"", text, ansatz,""])
     #logger.info(f"======> {v[4]}")
     #logger.info(f"======> {v[4][0]}")
     #logger.info(f"======> {v[4][1]}")
@@ -208,7 +208,7 @@ def loadTitel(data, v, hhDict=None):
         loadVorspann(line, x)
         line[36] = ele[0]  # typ
         line[37] = ele[1]  # adr
-        line[38] = str(ele[2])  # nr
+        line[38] = str(ele[2])  # vermerkNr
         line[39] = ele[3]  # nrneu
         line[40] = ele[4]  # text
         line[41] = ele[5]  # ansatzr
@@ -222,7 +222,7 @@ def loadTitel(data, v, hhDict=None):
         loadVorspann(line, x)
         line[36] = ele[0]  # typ
         line[37] = ele[1]  # adr
-        line[38] = str(ele[2])  # nr
+        line[38] = str(ele[2])  # vermerkNr
         line[39] = ele[3]  # nrneu
         line[40] = ele[4]  # text
         line[41] = ele[5]  # ansatzr
@@ -393,7 +393,7 @@ class neon():
         self.data = []
         self.line = [""] * max
         self.firstLine = []
-        self.colDict = {} # "attribut", nr
+        self.colDict = {} # "attribut", vermerkNr
         self.code = []
         self.hhDict = {}
         self.nr = -1
@@ -547,7 +547,7 @@ class neon():
             self.wc("erl.Tgr","")  # adr
         self.wc("erl.Adresse",ele[1])  # adr
 
-        self.wc("erl.ErlNr", " " +str(ele[2]))  # nr
+        self.wc("erl.ErlNr", " " +str(ele[2]))  # vermerkNr
         self.wc("erl.ErlNrNeu", " "+ str(ele[3]))  # nrneu
         self.wc("erl.ErlText", ele[4])  # text
         self.wc("erl.ErlAnsatz", ele[5])  # ansatzr

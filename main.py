@@ -7,12 +7,12 @@ import os
 import re
 
 import fpl2CSV
-from hHh import Hobjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkH, VermerkTitel # , VermerkTitel
+from hHh import HaushaltsObjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt, VermerkTitel # , VermerkTitel
 import fplConst
 from fplConst import loadKap, neon, loadNonTitel, loadTgr
-
+from fpl2util import Const
 from fpl2CSV import Fpl2CSV
-
+#from main2 import getStuff
 
 logging.basicConfig(level=logging.INFO, format='%(name)s %(levelname)s %(message)s')
 # logging.basicConfig(level=logging.INFO, format='%(asctime)s %(name)s %(levelname)s:%(message)s')
@@ -29,10 +29,6 @@ vermerkADict = {}
 outList = []
 titelInList = []
 ansatzList = []
-
-protoTab    = [] # für das Protokoll
-protoFields = ["Wo","Was","Hinweis"]
-
 
 def extractTitel(paraTitel):
     # einzelner oder Liste der Titel
@@ -198,9 +194,9 @@ def extractTitel(paraTitel):
                     titelmv = ""
                     betragmv = ""
                     for ele1 in eleList:
-                        if ele1.get("@nr") == "1":
+                        if ele1.get("@vermerkNr") == "1":
                             titelmv = cleanText(ele1.get("text"))
-                        if ele1.get("@nr") == "2":
+                        if ele1.get("@vermerkNr") == "2":
                             betragmv = ele1.get("text")
                     titelMitList.append([titelmv,betragmv])
             #logger.info(f"VVV {titelMitList=}")
@@ -224,7 +220,7 @@ def extractTitel(paraTitel):
                 #logger.info(f"XX--YY Vermerknr  {vermerkOut=}")
                 for j, vermerkZeile in enumerate(vermerkOut):  # je Vermerk
                     if len(vermerkZeile[-4]) > 0:
-                        proto(titelRef.adr,f"Vermerk ohne Erl {vermerkZeile[8]} ohne Erl",vermerkZeile[10])#
+                        fplConst.proto(titelRef.adr,f"Vermerk ohne Erl {vermerkZeile[8]} ohne Erl",vermerkZeile[10])#
                         logger.info(f"ERL   {vermerkZeile=}")
                         vermerkOut[j][13].append(["", "ohne Erl", ""])
                         logger.info(f"FXF ERL ohne Erläuterungen - trotz Vermerk {vermerkZeile[10]} Erläuterungen fehlen.. ")
@@ -302,19 +298,20 @@ def analyseCrossNr2(vermerkOut, erlOut, op=None, ref=None):
     Zuordnung der Nummern: Vermerk vs Erläuterungen
     '''
     if len(ref.vermerkList) != len(vermerkOut):
-        logger.info(f"Analyse Cross Verm {ref.getAdr()} {len(ref.vermerkList)=}  {len(vermerkOut)=}  ")
+        logger.info(f"Analyse Cross Verm {ref.getAdrCSV()} {len(ref.vermerkList)=}  {len(vermerkOut)=}  ")
         logger.info(f"XXXA Diff Vermerk ")
 
     if len(ref.erlList) != len(erlOut):
-        logger.info(f"Analyse Cross Erl {ref.getAdr()} {len(ref.erlList)=}   {len(erlOut)} ")
+        logger.info(f"Analyse Cross Erl {ref.getAdrCSV()} {len(ref.erlList)=}   {len(erlOut)} ")
         logger.info(f"XXXA Diff Erl ")
 
 
     onDeb = False
-    if ref.adr == "050468747":  # eijeijei Tag inausland
-    #if ref.adr == "300389460": # Referenz...
+    #if ref.adr == "050468747":  # eijeijei Tag inausland
+    #if ref.adr == "300389460": # Referenz... Titel mit referenzierter Erläuterung
+    if ref.adr == "021211999": # Referenz... Titel mit referenzierter Erläuterung
         onDeb = True
-
+        logger.info(f"cross {erlOut=}")
     if onDeb:
         logger.info(f"{ref.adr}  Vermerke hat es {len(ref.vermerkList)}")
         for xx in erlOut:
@@ -369,7 +366,7 @@ def analyseCrossNr2(vermerkOut, erlOut, op=None, ref=None):
                     logger.info(f"                Treffer war für die eine Erläuterung gefunden {vermerkSuch} mit  {ele1[2]}")
                 continue
             else:
-                proto(ref.getAdr(),f"Vermerk sucht Erläuterung  {vermerkSuch} in {vermerkZeile[1]}  {vermerkZeile[8]}", f"Länge der Erl {len(erlOut)}")
+                Const.protokoll(ref.getAdrCSV(), f"Vermerk sucht Erläuterung Nr. {vermerkSuch} in {vermerkZeile[1]}  {vermerkZeile[8]}", f"Anzahl Zeilen Erläuterung {len(erlOut)}")
                 logger.info(f"FXF Vermerk-Erläuterung {vermerkZeile[0]} Vermerkobjekt {vermerkZeile[1]} VermerkNr {vermerkZeile[8]=} Nr suchwert  {vermerkSuch} ")
                 logger.info(f"    zu Vermerktext  {vermerkZeile[9]}")
                 logger.info(f"    zu Erläuterungstyp {erlOut[0]}  ")
@@ -657,7 +654,7 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                     spalte = zeile.get("spalte")
                     neunr = zeile.get("@neunr")
                     nr = zeile.get("@nr")
-                    # logger.info(f"EEEE3 {nr=} {neunr=} {spalte=}")
+                    # logger.info(f"EEEE3 {vermerkNr=} {neunr=} {spalte=}")
                     erlText = ""
                     ansatz = ""
                     erlList = []
@@ -668,7 +665,7 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                             # logger.info(f"EEEE4 {ele1.get("#text")}")
                             text = ele1.get("#text")
                             if text is None:
-                                pass  # leere nr existieren in der xml
+                                pass  # leere vermerkNr existieren in der xml
                                 # logger.info(f"EEEE #text is none {spalte=} {ele1=}")
                             else:
                                 text = cleanText(text)
@@ -723,6 +720,7 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                         nr = ""
                     nrClean = cleanText(nr)
                     eintrag = [typ, adr, nrClean, neunrClean, erlText1, erlAnsatzClean, erlListClean, [], []]
+                    # logger.info(f"extractErlaeuterung  {eintrag[2]=}  {eintrag[3]=}  {eintrag=} ")
                     ###
                     ansatzList[22] += 1
 
@@ -798,60 +796,6 @@ def extractErlaeuterung2(gesamtErl,adr,ref=None):
                                 extractErlaeuterung2a(ref.adr, zeEintragLand, erlTyp, ref=ref, erlOut2=erlOut2, onDeb=onDeb,
                                                       op="2")
 
-
-
-                    '''
-                    for ele in zeEintrag:
-                        if onDeb:
-                            logger.info(f"        jeweils ele  {ele}")
-                        # die Nr
-                        nr = ele.get("@adr")
-                        if nr is None:
-                            pass
-                            # logger.info(f"FXF ERL3 keine Nr in Erläuterung {ele}" )
-                        # der Text
-                        tmptext = ele.get("block")
-                        tmptext1 = tmptext.get("text")
-                        # logger.info(f"ZZZZAAAAAAAAAAAAAA T  {tmptext=} {tmptext1=}")
-                        if isinstance(tmptext1, dict):
-                            text = tmptext1.get("#text")
-                        elif isinstance(tmptext1, str):
-                            text = tmptext1
-                        text = cleanText(text)
-                        # der Ansatz
-                        ansatz = ""
-                        tmpansatz = ele.get("entwurf")
-                        # logger.info(f"ZZZZAAAAAAAAAAAAAA T {tmpansatz=} ")
-                        if isinstance(tmpansatz, dict):
-                            ansatz = tmpansatz.get("@wert")
-                            if ansatz is None:
-                                ansatz = tmpansatz.get("#text")
-                        elif isinstance(tmpansatz, str):
-                            ansatz = tmpansatz
-                        else:
-                            logger.info(f"ZZZZ   {xx=}")
-                        # logger.info(f"ZZZZ E {nr=} {text=} {ansatz=}")
-                        if text == "":
-                            # logger.info(f"FXF ERL2 kein Text in Erläuterung {adr} {typ=} {einzelneErl=}" )
-                            ansatzList[8] += 1
-                        if nr is not None:
-                            zeEintrag = [typ, adr, nr, "", text, ansatz, "", [], []]
-                            if onDeb:
-                                logger.info(f"                {zeEintrag=}")
-                            erlRef = Erl(adr,"2", ref=ref)
-                            erlRef.setErlNr(nr)
-                            erlRef.setText(text)
-                            erlRef.setErlTyp(typ)
-                            erlRef.setErlBetrag(ansatz)
-                            ansatzList[22] += 1
-                            erlOut2.append(zeEintrag)
-                    tmpList = erlaeuterungDict.get(typ)
-                    if tmpList is None:
-                        erlaeuterungDict.update({typ: [erlOut2]})
-                    else:
-                        tmpList.append(erlOut2)
-                        erlaeuterungDict.update({typ: tmpList})
-                    '''
     return erlOut2
 
 def extractErlaeuterung2a(adr, zeEintrag, typ,ref=None,erlOut2=None,onDeb=True,op=""):
@@ -888,7 +832,7 @@ def extractErlaeuterung2a(adr, zeEintrag, typ,ref=None,erlOut2=None,onDeb=True,o
             ansatz = tmpansatz
         else:
             logger.info(f"ZZZZ   {xx=}")
-        # logger.info(f"ZZZZ E {nr=} {text=} {ansatz=}")
+        # logger.info(f"ZZZZ E {vermerkNr=} {text=} {ansatz=}")
         if text == "":
             # logger.info(f"FXF ERL2 kein Text in Erläuterung {adr} {typ=} {einzelneErl=}" )
             ansatzList[8] += 1
@@ -931,7 +875,7 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
             s = ""
             vermerknr = item.get("@adr")
             if vermerknr is None:
-                vermerknr = item.get("@nr")
+                vermerknr = item.get("@vermerkNr")
                 if vermerknr is None:
                     vermerknr = "-"
             tmp = item.get("@typ")
@@ -1037,7 +981,7 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
             # - erlList wird hier gesetzt
             # - erlinfo wird im Titel durch Aufruf der Crossanalyse gesetzt enthält "Nr. Erl Status E1 E2 Nr des Vermerks]
             #
-            fromList, toList, restList = analyseV(eintrag, ref=vermerkRef) #     return [fromList, toList, cat, richtung, betragInfo]
+            fromList, toList, restList = analyseVermerk(eintrag, ref=vermerkRef) #     return [fromList, toList, cat, richtung, betragInfo]
             eintrag.append(fromList)
             eintrag.append(toList)
             eintrag.append(restList)
@@ -1049,7 +993,6 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
             else:
                 tmpList.append(eintrag)
                 vermerkologieDict.update({vermerkTyp:tmpList})
-
     else:
         logger.info(f"extractVermerke kein Dict für Vermerke {paraVermerk=}")
     return resultList
@@ -1115,22 +1058,24 @@ def updateNonTitel(k,v):
     else:
         nonTitelDict.update({k:v})
 
-# ================ Anfang =================================
+# ================ Anfang Analyse =================================
 
-def analyseV(parVermerk, ref=None):
+def analyseVermerk(parVermerk, ref=None):
     # Analyse je Vermerk zum Titel, ref ist der Vermerk
     parTyp = parVermerk[6]
+    parKennung = ref.getVermerkKennung()
     parLevel = parVermerk[0] # T TGR EPL KAP usw.
     adr = parVermerk[1]
     epl = parVermerk[2]
     kap = parVermerk[3]
     tgr = parVermerk[4]
     titel = parVermerk[5]
-    #logger.info(f"analyseV {adr} {parTyp}")
     #
     fromList = []
     toList = []
+    # -- 1 Zerlegen des Textes in aufbereitete Teilsätze
     satzList = getSatzList(parVermerk)
+    # -- 2 Zerlegen ersten Satz in eine Wortliste
     wList = satzList[0].split()
     teila = ""
     teilb = ""
@@ -1140,27 +1085,31 @@ def analyseV(parVermerk, ref=None):
     cat = ""
     cata = ""
     catb = ""
-    if parTyp == "13":
-        text = ["Mehreinnahmen", "Mehrausgaben","Ist-Einnahmen","Ausgaben"]
-        op = "ab"
+
+    if parTyp == "01" or parTyp == "03":
+        text = ["Die", "gesperrt"]
+        op = "a"
         if wList[0] == text[0]:
-            cat = "Mehreinnahmen"
-            cata = "abgebend"
-            teila, teilb, i, ok = getTeilSatz(satzList, text[0],text[1])
-        elif wList[0] == text[1]:
-            cat = "Mehrausgaben"
-            catb = "empfangend"
-            teila, teilb, i, ok = getTeilSatz(satzList, text[1],text[0])
-        elif wList[0] == text[2]:
-            cat = "Ist-Einnahmen"
-            catb = "abgebend"
-            teila, teilb, i, ok = getTeilSatz(satzList, text[2],text[3])
+            if parTyp == "01":
+                cat = "Ansatz gesperrt"
+            elif parTyp == "03":
+                cat = "AnsatzVE gesperrt"
+            cata = "dieser"
+            teila, teilb,i, ok = getTeilSatz(satzList, text[0],text[1])
+
+    elif parTyp == "07" or parTyp == "08":
+        text = ["Die", "übertragbar"]
+        op = "a"
+        if wList[0] == text[0]:
+            if parTyp == "07":
+                cat = "Ansatz übertragbar"
+            else:
+                cat = "Ansatz nicht übertragbar"
+            cata = "dieser"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[0], text[1])
         else:
-            logger.info(f"Satz  mit {text} unvollständig...")
-        #pattern = re.compile(r' bis zur Höhe von\s+(.*?)\s+der', re.IGNORECASE)
-        #result = pattern.search(parVermerk[9])
-        #if result:
-        #    betragInfo = result.group(1)
+            ok = (f"nicht identifiziert, {teila}")
+
     elif parTyp == "09":
         text = ["Einsparungen", "Mehrausgaben"]
         op = "ab"
@@ -1174,11 +1123,27 @@ def analyseV(parVermerk, ref=None):
             teila, teilb, i, ok = getTeilSatz(satzList, text[1],text[0])
         else:
             logger.info(f"Satz  mit {text} unvollständig...")
-    elif parTyp == "11":
+
+    elif parTyp == "10":
+        text = ["Einsparungen", "Deckung", "Die"]
+        op = "ab"
+        if wList[0] == text[0]:
+            cat = "Einsparungen VE"
+            cata = "abgebend"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[0],text[1])
+        elif wList[0] == text[1]:
+            cat = "Weitere VE"
+            catb = "empfangend"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[2],text[1])
+
+    elif parTyp == "11" or parTyp == "12":
         text = ["Die", "deckungsfähig"]
         op = "ab"
         if wList[0] == text[0]:
-            cat = "Einsparungen/Mehrausgaben"
+            if parTyp == "ab":
+                cat = "Einsparungen/Mehrausgaben"
+            else:
+                cat = "VE Ansatz"
             cata = "wechselseitig"
             teila, teilb,i, ok = getTeilSatz(satzList, text[0],text[1])
         else:
@@ -1187,6 +1152,24 @@ def analyseV(parVermerk, ref=None):
         #result = pattern.search(parVermerk[9])
         #if result:
         #    betragInfo = result.group(1)
+    elif parTyp == "13":
+        text = ["Mehreinnahmen", "Mehrausgaben", "Ist-Einnahmen", "Ausgaben"]
+        op = "ab"
+        if wList[0] == text[0]:
+            cat = "Mehreinnahmen"
+            cata = "abgebend"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[0], text[1])
+        elif wList[0] == text[1]:
+            cat = "Mehrausgaben"
+            catb = "empfangend"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[1], text[0])
+        elif wList[0] == text[2]:
+            cat = "Ist-Einnahmen"
+            catb = "abgebend"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[2], text[3])
+        else:
+            logger.info(f"Satz  mit {text} unvollständig...")
+
     elif parTyp == "15":
         text = ["Mehreinnahmen", "Mehrausgaben"]
         op = "ab"
@@ -1198,21 +1181,36 @@ def analyseV(parVermerk, ref=None):
             cat = "Mehrausgaben"
             catb = "empfangend"
             teila, teilb,i,ok = getTeilSatz(satzList, text[1],text[0])
-    elif parTyp == "01":
-        text = ["Die", "gesperrt"]
-        op = "a"
+
+    elif parTyp == "51" and parKennung == "VVE":
+        text = ["Die", "sind"]
+        op = "ab"
         if wList[0] == text[0]:
-            cat = "Ansatz"
-            cata = "gesperrt"
-            teila, teilb,i, ok = getTeilSatz(satzList, text[0],text[1])
-        else:
-            ok = (f"nicht identifiziert, {teila}")
-        #pattern = re.compile(r'auf\s+den\s+(.*?)\s+Betrag\s+beschränkt', re.IGNORECASE)
-        #result = pattern.search(parVermerk[9])
-        #if result:
-        #    betragInfo = result.group(1)
+            cat = "verbindliche Erläuterungen"
+            cata = "dieser"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[0], text[1])
+    elif parTyp == "51" and parKennung == "RVE":
+        text = ["", ""]
+        op = "ab"
+        if wList[0] == text[0]:
+            cat = "R-Einnahmen"
+            cata = "dieser"
+            op = "any"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[0], text[1], op="any")
+    elif parTyp == "51" and parKennung == "ST1":
+        text = ["Minderausgaben", "auch","Minderausgaben","Globalen"]
+        op = "ab"
+        if wList[0] == text[0]:
+            cat = "Minderausgaben nicht verwenden"
+            cata = "dieser"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[0], text[1])
+        if wList[0] == text[2]:
+            cat = "Ausgaben auch verwenden"
+            cata = "dieser"
+            op = "any"
+            teila, teilb, i, ok = getTeilSatz(satzList, text[2], text[3])
     else:
-        return [],[],[]
+        return [], [], []
     pattern = re.compile(r'auf\s+den\s+(.*?)\s+Betrag\s+beschränkt', re.IGNORECASE)
     result = pattern.search(parVermerk[9])
     if result:
@@ -1301,7 +1299,7 @@ def replaceDatum(text: str, pad_zero: bool = True) -> str:
 
     return _DATE_RE.sub(_repl, text)
 
-def getTeilSatz(satzList, code1, code2):
+def getTeilSatz(satzList, code1, code2,op=None):
     # gibt zwei zu untersuchende Teile raus  aus dem ersten und dem zweiten Satz aus SatzList
     i = 0
     okInfo = ""
@@ -1313,6 +1311,10 @@ def getTeilSatz(satzList, code1, code2):
     while True:
         pos1 = satz.find(code1)
         pos2 = satz.find(code2)
+        if op == "any":
+            pos1 == 0
+            pos2 == 0
+
         #logger.info(f"pos1 {pos1} pos2 {pos2}")
         if pos1 > -1  and pos2 > -1 :
             teila = satz[pos1:pos2]
@@ -1369,7 +1371,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
     :param op2:
     :return:
     '''
-    onDeb = False # 140340007140340007
+    onDeb = False # 140340007 4140340007
     x = [parSatz, epl, kap, tgr, titel, parLevel, op]
     constSet1 = ["EplX", "KapX", "TgrX","TitX", "NrX"] # diese Konstante musste hier hn, durfte kein Literal sein...
     constSet2 = ["EplX", "KapX", "HgrX", "OgrX", "GrpX"] # diese Konstante musste hier hn, durfte kein Literal sein...
@@ -1568,7 +1570,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
                 logger.info(f"  ---> Alt dazu {len(eintrag[2])=} vs {len(alt)=} XXX {len(eintrag[3])} vs {len(alt1)}")
                #if len(titel) == 3:
                #     logger.info(f"zu kurz der Titel {crash}")
-            refvh = VermerkH(richtung, vz, parLevel, writeElement, flex,ref=ref)  # ref ist der Vermerk
+            refvh = VermerkObjekt(richtung, vz, parLevel, writeElement, flex, ref=ref)  # ref ist der Vermerk
             refvh.setValue(epl,kap,tgr,titel,erl,hgr,ogr,grp)
             if alt == eintrag[2] and alt1 == eintrag[3]:
                 logger.info(f"   -- analyseString (Code DOPP) doppelter Eintrag für ein Titelobjekt {ref.adr=}  {op} {eintrag}")
@@ -1593,7 +1595,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
             logger.info(f"  -->Schreiben im Nachlauf   {ele=} {aktElement=} {writeElement=} {eintrag}")
         theList.append(eintrag)
         ansatzList[21] += 1
-        refvh = VermerkH(richtung, vz, parLevel, writeElement, flex, ref=ref)
+        refvh = VermerkObjekt(richtung, vz, parLevel, writeElement, flex, ref=ref)
         refvh.setValue(epl, kap, tgr, titel, erl, hgr, ogr, grp)
 
     #for ele in theList:
@@ -1720,10 +1722,6 @@ def getAbstimmsummeKap(v, kapRef=None):
 
     return einnahmen, ausgaben
 
-def proto(f1,f2,f3):
-    logger.info(f"Protokoll {f1,f2,f3}")
-    #logger.info(f"{xx}")
-    protoTab.append([f1,f2,f3])
 
 def replacefett(path: str, encoding: str = "utf-8") -> None:
     """
@@ -1740,48 +1738,66 @@ def replacefett(path: str, encoding: str = "utf-8") -> None:
 
 if __name__ == ('__main__'):
     # -- einlesen
-    hDict = Hobjekt.hDict
-    tDict = Titel.tDict
+    hDict = HaushaltsObjekt.haushaltsObjektDict
+    tDict = Titel.titelDict
     vDict = Vermerk.vermerkDict
     erlDict = Erl.erlDict
     eplDict = Epl.eplDict
     kapDict = Kap.kapDict
     tgrDict = Tgr.tgrDict
-    vhDict = VermerkH.vhDict
+    vhDict = VermerkObjekt.vhDict
     vTitelDict = VermerkTitel.vTitelDict
     #
-    ihDict = Hobjekt.ihDict
-    itDict = Titel.itDict
+    ihDict = HaushaltsObjekt.invHaushaltsObjektDict
+    itDict = Titel.invertedTitelDict
     ivDict = Vermerk.ivermerkDict
     ierlDict = Erl.ierlDict
     ieplDict = Epl.ieplDict
     ikapDict = Kap.ikapDict
     itgrDict = Tgr.itgrDict
-    ivhDict = VermerkH.vhDict
+    ivhDict = VermerkObjekt.vhDict
     ivTitelDict = VermerkTitel.ivTitelDict
     ansatzList = [0] *40
+
+
     import xmltodict
     work = os.path.dirname(__file__)
-    work1 = os.path.join(work, "xmlfettfrei")
+    print(work)
+    work = r"C:\Users\georg\desktop\fpl"
+    print(work)
+    #
+    work1 = os.path.join(work, "xmlvs2")
     #work1 = os.path.join(work, "xmls")
     #
-    #work2 = os.path.join(work1, "2026")
-    work2 = os.path.join(work1, "2025-2")
+    work2 = os.path.join(work1, "2026")
+    #work2 = os.path.join(work1, "2025-2")
     #ork2 = os.path.join(work1, "2024")
     #
-    #work3 = os.path.join(work2, "druckstueck_einzelplan_06.xml")
+    work3 = os.path.join(work2, "druckstueck_einzelplan_02.xml")
     #work3 = os.path.join(work2, "epl10_a.xml")
-    work3 = os.path.join(work2, "*.xml")
+    #work3 = os.path.join(work2, "*.xml")
     #
-    #logger.info(f"verzeichnis {work3}")
+    logger.info(f"Verzeichnis {work3}")
     import glob
+
+    print(repr(work))
+    print(os.path.exists(work))
+    print(os.listdir(work)[:20])
+    print(glob.glob(work))
+
     myfilelist = glob.glob(work3)
-    #logger.info(f"Verzeichnis {myfilelist=}")
+    logger.info(f"Verzeichnis {myfilelist=}")
+
+    filename = "test"
     for fx in myfilelist:
         #replacefett(fx)
         logger.info(f"... {fx}")
         with open(fx) as f:
             data = xmltodict.parse(f.read(), force_list=("kapitel",))
+        headerInfo = getStuff(data,a="liste",b="kopf-par",c="zbea",d="haushalt")
+        filename = headerInfo.replace(" ","")
+        dateiname = fx.split("\\")
+        Const.protokoll("Datei",dateiname[-1],headerInfo)
         extractEpl(data, f)
         logger.info(f"   ---  Ende Epl Abstimmung Ende Epl  ")
         logger.info(f"        Summe hier {ansatzList[16]=} {ansatzList[17]=}")
@@ -1870,18 +1886,19 @@ if __name__ == ('__main__'):
                 #anzahl_NonTitel += 1
 
     #
-    #Hobjekt.genAllTitel()
-    qp = 0
-    qm = 0
-    zp = 0
-    zm = 0
-    for k, v in ivDict.items():
-        qp += len(k.qPlus)
-        qm += len(k.qMinus)
-        zp += len(k.zPlus)
-        zm += len(k.zMinus)
+    #HaushaltsObjekt.genAllTitel()
 
-    #Hobjekt.genNetto()
+    #HaushaltsObjekt.genNetto()
+
+
+    quelle = 0
+    ziel = 0
+    for k, v in ivDict.items():
+        quelle += len(k.qNetto)
+        ziel += len(k.zNetto)
+    Const.protokoll("ermittelte Titel",f"Quelle {quelle} (+)(-)","under Construction")
+    Const.protokoll("ermittelte Titel",f"Ziel {ziel} (+)","")
+
 
 
     #for k, v in ivhDict.items():
@@ -1900,35 +1917,43 @@ if __name__ == ('__main__'):
                 pass
 
 
-    myCSV = neon()
-    for k, v in nonTitelDict.items():
-        myCSV.loadNonTitel(v)
+    #myCSV = neon()
+    #for k, v in nonTitelDict.items():
+    #    myCSV.loadNonTitel(v)
 
     anzTitelOut = 0
     for k, v in titelDict.items():
         anzTitelOut += 1
-        myCSV.title(v)
-        fplConst.loadTitel(outList, v, hhDict=titelDict)
+    #    myCSV.title(v)
+    #    fplConst.loadTitel(outList, v, hhDict=titelDict)
 
     for k, v in nonTitelDict.items():
         anzahl_NonTitel += 1
-        fplConst.loadNonTitel(outList, v, hhDict=titelDict)
+    #    fplConst.loadNonTitel(outList, v, hhDict=titelDict)
 
-    writethestuff()
-    myCSV.writeIt()
+    #writethestuff()
+    #myCSV.writeIt()
 
     diff = anzahl_Titel + anzahl_NonTitel - anzahlVermerke
 
     theCSV = Fpl2CSV()
     for k,v in ihDict.items():
         theCSV.load(v)
-    theCSV.writeIt()
+    if filename is None:
+        filename = "test"
+    theCSV.writeIt(filename=filename)
 
     #
-    proto("Summen","Einnahmen",ansatzList[0])
-    proto("      ","Ausgaben ",ansatzList[1])
-    proto("Titel in out",len(titelInList),anzTitelOut)
-    Fpl2CSV.writeProt(protoFields,protoTab)
+    Const.protokoll("Gesamt","Einnahmen",ansatzList[0])
+    Const.protokoll("      ","Ausgaben ",ansatzList[1])
+    Const.protokoll("      ","Einnahmen Kap > 88",ansatzList[14])
+    Const.protokoll("      ","Ausgaben Kap > 88",ansatzList[15])
+    Const.protokoll("Titel in out",len(titelInList),anzTitelOut)
+    Const.protokoll("Erläuterungen",f"{ansatzList[22]}","")
+    Const.protokoll("Vermerke", f"{ansatzList[21]}","")
+    #Const.protokoll("Erläuterung im Vermerk ohne Referenz", {ansatzList[9]})
+    #Const.protokoll("Erläuterung im Vermerk ohne Referenz", {ansatzList[9]})
+    Fpl2CSV.writeProt(Const.protoFields,Const.protoTab)
 
 
     logger.info(f"Ende gelesen {len(titelInList)} geschrieben {anzTitelOut} ")
@@ -1952,7 +1977,7 @@ if __name__ == ('__main__'):
     logger.info(f"Anzahl der Teile im iDict h {len(ihDict)=}  titel {len(itDict)} epl {len(ieplDict)} kap {len(ikapDict)} tgr {len(itgrDict)} vermerke {len(ivDict)} erls {len(ierlDict)} vh  {len(ivhDict)} vtitel {len(ivTitelDict)} ")
     summe2= len(itDict) + len(ieplDict)+ len(ikapDict) +  len(itgrDict) +  len(ivDict) + len(ierlDict) + len(ivhDict) + len(ivTitelDict)
     logger.info(f"Summe Objekte mit Ve in3383 {summe2+3383}  ohne 3383 in ve  {summe2}")
-    logger.info(f"Summe generiert {qp=} {qm=} {zp=} {zm=} {qp+zp} {qm+zm}")
+    #logger.info(f"Summe generiert {qp=} {qm=} {zp=} {zm=} {qp+zp} {qm+zm}")
 
 
 
