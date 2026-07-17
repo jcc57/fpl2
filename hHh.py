@@ -1,8 +1,9 @@
-'''
-Modul für die Haushalsobjekte
-h Hh ist das Haushaltsobjekt
-'''
+"""
+Modul für die Haushalsobjekte und die Versionen der Haushaltsobjekte
+
+"""
 import logging
+import hashlib
 from  fpl2util import Const
 
 logging.basicConfig(level=logging.INFO, format='%(name)s %(levelname)s %(message)s')
@@ -10,44 +11,130 @@ logging.basicConfig(level=logging.INFO, format='%(name)s %(levelname)s %(message
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
+
+class Version:
+    @staticmethod
+    def getVersion():
+        return Version.aktVersion[0]
+    @staticmethod
+    def addVersion(version):
+        _versionRef = Version.versionDict.get(version)
+        if _versionRef is None:
+            aktVersionRef = Version(version)
+            Version.versionDict.update({version:aktVersionRef})
+            Version.aktVersion[0] = aktVersionRef  # immer die letzte Version
+            return aktVersionRef
+        else:
+            return _versionRef
+    @staticmethod
+    def genDelta():
+        #deltaDict = {}
+        # Alles Einladen und vergleichen auf der Adr
+        for version, versionRef in Version.versionDict.items():
+            for adr, titelRef in versionRef.titelDict.items():
+                compareList = Version.deltaDict.get(adr)
+                if compareList is None:
+                    compareList = [[versionRef, titelRef]]
+                else:
+                    compareList.append([versionRef, titelRef])
+                Version.deltaDict.update({adr:compareList})
+
+    @staticmethod
+    def writeDelta(csvObjekt):
+        for adr, refList in Version.deltaDict.items():
+            #logger.info(f"writeDelta {adr=} {refList=} {type(csvObjekt)=}")
+            csvObjekt.loadDelta(adr, refList)
+
+
+    versionDict = {}
+    deltaDict: dict[str, list] = {} # titel:[versionRef, titelRef] ist der Inhalt
+    aktVersion = [None] # aktuelle Version beim Laden, siehe Main, welches Feld der XML das ist
+
+    def __init__(self, version):
+        self.version = version
+        self.filename = ""
+        # Nutzerdaten des Objekts
+        self.haushaltsObjektDict = {}
+        self.invertedHaushaltsObjektDict = {}
+        self.titelDict = {}
+        self.invertedTitelDict = {}
+        self.vermerkDict = {}
+        self.invertedVermerkDict = {}
+        self.erlDict = {}
+        self.invertedErlDict = {}
+        self.vermerkObjektDict = {}
+        self.invertedVermerkObjektDict = {}
+        self.eplDict = {}
+        self.invertedEplDict = {}
+        self.kapDict = {}
+        self.invertedKapDict = {}
+        self.tgrDict = {}
+        self.invertedTgrDict = {}
+        self.vermerkTitelDict = {}
+        self.invertedVermerkTitelDict = {}
+
+    def setFilename(self, filename):
+        self.filename = filename
+
+    def getStrVersion(self):
+        return self.version
+
+    def getFilename(self):
+        return self.filename + self.version
+
+    def infoVersion(self):
+        s = []
+        s.append(f"Anzahlen ")
+        s.append(f"Epl           {len(self.eplDict)} {len(self.invertedEplDict)}")
+        s.append(f"Kap           {len(self.kapDict)} {len(self.invertedKapDict)}")
+        s.append(f"Tgr           {len(self.tgrDict)} {len(self.invertedTgrDict)}")
+        s.append(f"Titel         {len(self.titelDict)} {len(self.invertedTitelDict)}")
+        s.append(f"Vermerk       {len(self.vermerkDict)} {len(self.invertedVermerkDict)}")
+        s.append(f"Erläuterung   {len(self.erlDict)} {len(self.invertedErlDict)}")
+        s.append(f"Vermerk-Obj.  {len(self.vermerkObjektDict)} {len(self.invertedVermerkObjektDict)}")
+        s.append(f"Vermerk-Titel {len(self.vermerkTitelDict)} {len(self.invertedVermerkTitelDict)}")
+        return "\n".join(s)
+
+
 class HaushaltsObjekt():
 
     @staticmethod
-    def genAllTitel():
+    def genTitel(versionRef):
         """
-        Je VermerkHObjekt ermitteln der Titel
+        Je VermerkHO
+        bjekt ermitteln der Titel
         :return:
         """
-
         i = 0
-        for k, v in VermerkObjekt.ivhDict.items():
+        for k, v in versionRef.invertedVermerkObjektDict.items():
             k.genTitel(Titel.titelDict)
             i = i + 1
             #if i > 200:
             #    break
 
-
     @staticmethod
-    def genNetto():
+    def genNetto(versionRef):
         """
         Je VermerkHObjekt Aggregation, Eintragen der Titel und anderer Eigenschaften
         :return:
         """
         anzahlEliminiert = 0
+        anzahlEliminiert2 = 0
         anzahlNetto = 0
         anzahlKombis = 0
         anzahlIdentischKombis = 0
         auswerteDict = {}
         logger.info(f"Pass 1)")
         #
-        for k, v in Vermerk.ivermerkDict.items():
+        for k, v in versionRef.invertedVermerkDict.items():
             # Bilden der je Vermerk Menge an NettoTiteln
             quelle = None
             ziel = None
             for ele in k.qPlus:
                 if ele in k.qMinus:
                     anzahlEliminiert += 1
-                    pass
+                elif ele in k.qNetto:
+                    anzahlEliminiert2 += 1
                 else:
                     k.qNetto.append(ele)
                     k.addTitelNetto("Q",ele)
@@ -56,7 +143,8 @@ class HaushaltsObjekt():
             for ele in k.zPlus:
                 if ele in k.zMinus:
                     anzahlEliminiert += 1
-                    pass
+                elif ele in k.zNetto:
+                    anzahlEliminiert2 += 1
                 else:
                     k.zNetto.append(ele)
                     k.addTitelNetto("Z",ele)
@@ -72,12 +160,13 @@ class HaushaltsObjekt():
         #  - Einspeichern kartesisches Produkt
         #  - Einspeichern kartesisches Produkt als Solländerung zum Titel Quelle/Ziel und cat
         logger.info(f"Pass 2)")
-        for k, v in Vermerk.ivermerkDict.items():
+        for k, v in versionRef.invertedVermerkDict.items():
             for ele in k.qNetto:
                 for ele2 in k.zNetto:
                     if ele == ele2:
                         anzahlIdentischKombis += 1
                     else:
+                        anzahlKombis += 1
                         key = ele +"-"+ ele2
                         vermerkInfoList = auswerteDict.get(key)
                         eintrag = [k.adr, k.vermerkNr, type(k.hhObjektRef), k.vermerkArt, k.vermerkTyp, k.vermerkKennung]
@@ -89,15 +178,17 @@ class HaushaltsObjekt():
         # Auswerten der Dinger
         logger.info(f"Pass 3)")
         for k, v in auswerteDict.items():
-            if len(v) > 4:
+            if len(v) > 50:
                 logger.info(f"............ {k}  ")
                 for ele in v:
                     logger.info(f"............. {ele}")
-        Const.protokoll("Anzahl Titel in Vemerken",f"Netto -  {anzahlNetto}","under Construction")
-        Const.protokoll("Anzahl Q->Z  ",f"Kombis - {anzahlKombis}","für Solländerungen under Construction")
+        Const.protokoll("Version ",f"{versionRef.version}","")
+        Const.protokoll("Anzahl Titel in Vemerken",f"Netto -  {anzahlNetto}","")
+        Const.protokoll("Anzahl Q->Z  ",f"Kombis - {anzahlKombis}","für Solländerungen")
         logger.info(f"Anzahl eliminiert.... {anzahlEliminiert}")
+        logger.info(f"Anzahl eliminiert2... {anzahlEliminiert2}")
         logger.info(f"Anzahl netto     .... {anzahlNetto}")
-        logger.info(f"Anzahl kombis    .... ")
+        logger.info(f"Anzahl kombis    .... {anzahlKombis}")
 
     haushaltsObjektDict = {}
     invHaushaltsObjektDict = {}
@@ -106,23 +197,41 @@ class HaushaltsObjekt():
         self.adr = adr.ljust(9, "0")
         self.tgr = tgr
         self.setEA()
+        # Referenzen auf Weitere vermerke->erl. , könnten auch durch hhObjektBottomRef ersetzt werden,
         self.erlList = []
         self.vermerkList = []
-        self.betragOriginal = 0
-        self.betragAbstimmung = 0
+        # Beträge
+        self.einnahmen = 0
+        self.ausgaben = 0
+        self.einnahmen90 = 0
+        self.ausgaben90 = 0
+        self.reste = 0
+        self.abstimmungAusgaben = 0
+        self.abstimmungEinnahmen = 0
+        self.abstimmungAusgaben90 = 0
+        self.abstimmungEinnahmen90 = 0
+        # Struktur Referenz oben, unten Liste
         self.hhObjektRef = ref #übergeordnetes Objekt
         self.hhObjektBottomRef = []
+        #
         self.text = ""
+        self.hashValue  = ""
         #self.hhObjekt = 0
         if self.hhObjektRef is not None:
             self.hhObjektRef.hhObjektBottomRef.append(self)
+        # Dicts extern in der Version
+        self.versionRef = Version.getVersion()
+        self.versionRef.haushaltsObjektDict.update({self.adr + ":" + otyp: self})
+        self.versionRef.invertedHaushaltsObjektDict.update({self:subRef})
+
         HaushaltsObjekt.haushaltsObjektDict.update({self.adr + ":" + otyp: self})
         HaushaltsObjekt.invHaushaltsObjektDict.update({self: subRef})
+
     def getPk(self):
         return self.adr
     def getAdrCSV(self):
         #return  str(f"\'{self.adr}")
-        return  str(f"\'{self.adr}")
+        return  Const.getTitelCSV(self.adr)
     def getEpl(self):
         return self.adr[0:2]
     def getKap(self):
@@ -132,6 +241,8 @@ class HaushaltsObjekt():
             return self.tgr[0:2]
         else:
             return "00" # "elf.tgr
+    def getTgr3(self):
+        return self.tgr
     def getEA(self):
         return self.ea
     def setEA(self):
@@ -161,14 +272,85 @@ class HaushaltsObjekt():
         self.vermerkList.append(vermerkRef)
     def addErlRef(self, erlRef):
         self.erlList.append(erlRef)
-    def setBetragAbstimmung(self, betragAbstimmung):
-        self.betragAbstimmung = betragAbstimmung
-    def addBetragOriginal(self, betragOriginal):
-        self.betragOriginal += betragOriginal
+   #
+    def setBetrag(self, op, betrag):
+        ref = self
+        while True:
+            #logger.info(f"Aggregation {ref.getAdrCSV()} {ref.otyp} ")
+            if op == "E":
+                ref.einnahmen += betrag
+                if ref.getKap() >= "90":
+                    ref.einnahmen90 += betrag
+            elif op == "A":
+                ref.ausgaben += betrag
+                if ref.getKap() >= "90":
+                    ref.ausgaben90 += betrag
+
+            elif op == "R":
+                ref.reste += betrag
+            ref = ref.hhObjektRef
+            if ref is None:
+                break
+    def setAbstimmungEinnahmen(self, betragAbstimmung):
+        self.abstimmungEinnahmen = betragAbstimmung
+        if self.getKap() >= "90":
+            self.abstimmungEinnahmen90 = betragAbstimmung
+    def setAbstimmungAusgaben(self, betragAbstimmung):
+        self.abstimmungAusgaben = betragAbstimmung
+        if self.getKap() >= "90":
+            self.abstimmungAusgaben90 = betragAbstimmung
+
+    def getBetrag(self,op):
+        if op == "E":
+            return self.einnahmen
+        elif op == "A":
+            return self.ausgaben
+        elif op == "E90":
+            return self.einnahmen90
+        elif op == "A90":
+            return self.ausgaben90
+        elif op == "AA":
+            return self.abstimmungAusgaben
+        elif op == "EA":
+            return self.abstimmungEinnahmen
+        elif op == "AA90":
+            return self.abstimmungAusgaben90
+        elif op == "EA90":
+            return self.abstimmungEinnahmen90
+        elif op == "R":
+            return self.reste
+        elif op == "VE":
+            return self.getSummeVE()
+        return ""
+
+    def isAbstimmungOk(self):
+        ok = ""
+        if (self.abstimmungAusgaben == self.ausgaben):
+            ok = "A"
+        if (self.abstimmungEinnahmen == self.einnahmen):
+            ok = ok + "E"
+        #logger.info(f"ABS {ok} {self.adr} {self.otyp} {self.einnahmen=} {self.abstimmungEinnahmen=} {self.ausgaben=} {self.abstimmungAusgaben=}")
+        if len(ok) == 2:
+            return True
+        else:
+            return False
     def getAnzVermerke(self):
         return str(len(self.vermerkList))
     def getAnzErl(self):
         return str(len(self.erlList))
+
+    def setHash(self, *args: str) -> str:
+        """
+        Nimmt variabel viele Strings entgegen, konkateniert sie mit einem Trennzeichen
+        und gibt den SHA256-Hash als Hex-String zurück.
+        """
+        # Strings kombinieren (hier mit "|" als Trennzeichen)
+        combined = "|".join(args)
+
+        # SHA256 berechnen
+        hash_value = hashlib.sha256(combined.encode("utf-8")).hexdigest()
+        self.hashValue = hash_value
+        return hash_value
 
 
 class Titel(HaushaltsObjekt):
@@ -177,56 +359,54 @@ class Titel(HaushaltsObjekt):
     counter = 0
     def __init__(self, adr, tgr=None, ref=None):
         super().__init__(self, adr,"T", tgr=tgr, ref=ref)
-        Titel.titelDict.update({self.adr: self})
-        Titel.invertedTitelDict.update({self: self.adr})
         self.funktion = ""
         self.zweck = ""
         self.status = ""
-        self.betragE = "0"
-        self.betragA = "0"
         self.betragR = "0"
         self.bereichsKennzeichen = ""
         self.flexKennzeichen = ""
-        self.ve = []
+        self.ve = [] # jahr, Betrag
         self.mitveranschlagtList = ""
         self.anyVermerke = []
         self.anzVermerke = 0
         self.anzErlVermerke = 0
         self.anzErl = 0
+        self.setHash(self.funktion,self.zweck,self.flexKennzeichen,self.bereichsKennzeichen,str(self.einnahmen),str(self.ausgaben))
+        self.versionRef = Version.getVersion()
+        self.versionRef.titelDict.update({self.adr: self})
+        self.versionRef.invertedTitelDict.update({self: self.adr})
+        Titel.titelDict.update({self.adr: self})
+        Titel.invertedTitelDict.update({self: self.adr})
+
         Vermerk.counter += 1
 
     def setFunktion(self, funktion):
         self.funktion = funktion
-
     def setZweck(self, zweck):
         self.zweck = zweck
     def setStatus(self, status):
         self.status = status
-
-    def setbetragE(self, betragE):
-        self.betragE = betragE
-
-    def setbetragA(self, betragA):
-        self.betragA = betragA
-
-    def setbetragR(self, betragR):
-        self.betragR = betragR
-
     def setBereichskennzeichen(self, bereichsKennzeichen):
         self.bereichsKennzeichen = bereichsKennzeichen
-
     def setFlexKennzeichen(self, flexKennzeichen):
         self.flexKennzeichen = flexKennzeichen
 
     def addVE(self, jahr, betrag):
         self.ve.append([jahr, betrag])
+    def getSummeVE(self):
+        summe = 0
+        anzahl = 0
+        for eintrag in self.ve:
+            summe += int(eintrag[1])
+        return summe
+    def getAnzahlVE(self):
+        return len(self.ve)
 
     def setMitveranschlagt(self, mitveranschlagtList):
         self.mitveranschlagtList = mitveranschlagtList
 
-
     def addAnyVermerke(self, eintrag):
-        logger.info(f"addAnyVermerke Eintrag {eintrag}")
+        #logger.info(f"addAnyVermerke Eintrag {eintrag}")
         self.anyVermerke.append(eintrag)
 
     def getVorjahrMV(self):
@@ -238,12 +418,42 @@ class Titel(HaushaltsObjekt):
         if len(self.mitveranschlagtList) > 0:
             return self.mitveranschlagtList[0][1]
         return ""
+
     def getGesperrt(self):
-        tmp = ""
+        tmp1 = ""
         for eintrag in self.anyVermerke:
-            if eintrag[0].kennung == "VSV":
-                tmp = tmp + " " +  eintrag[1] + " " + eintrag[2]
-        return tmp.lstrip(" ")
+            if (eintrag[0].vermerkKennung == "QSP" or
+                    eintrag[0].vermerkKennung == "QVS") :
+                tmp1 = tmp1 + self.getEintrag(eintrag)
+        return tmp1
+
+    def getUebertragbar(self):
+        tmp1 = ""
+        for eintrag in self.anyVermerke:
+            if eintrag[0].vermerkKennung == "UEB":
+                tmp1 = tmp1 + self.getEintrag(eintrag)
+        return tmp1
+
+    def getVerbindlich(self):
+        tmp1 = ""
+        for eintrag in self.anyVermerke:
+            if eintrag[0].vermerkKennung == "VVE":
+                tmp1 = tmp1 + self.getEintrag(eintrag)
+        return tmp1
+
+    def getVerbindlichMit(self):
+        tmp1 = ""
+        for eintrag in self.anyVermerke:
+            if eintrag[0].vermerkKennung == "VVE" and eintrag[2] > " ":
+                tmp1 = tmp1 + self.getEintrag(eintrag)
+        return tmp1
+
+    def getSB(self):
+        tmp1 = ""
+        for eintrag in self.anyVermerke:
+            if eintrag[0].vermerkKennung == "SBW":
+                tmp1 = tmp1 + self.getEintrag(eintrag)
+        return tmp1
 
     def getAnzAnyVermerke(self):
         return (len(self.anyVermerke))
@@ -256,28 +466,55 @@ class Titel(HaushaltsObjekt):
         return str(i)
 
     def getAnyVermerke(self):
-        tmpList = ""
+        tmp1 = ""
         for eintrag in self.anyVermerke:
-            tmp = tmp + " " + eintrag[1] + " " + eintrag[2] + " " + eintrag[3]
-        return tmpList
+            tmp1 = tmp1 + "/" + self.getEintrag(eintrag)
+        return tmp1
+
+    def getEintrag(self,eintrag):
+        # brezelt den Eintrag hinsichtlich des Vermerks auf
+        # refTitel.addAnyVermerke([self, titel, erl, qz]) # am Titel die Vermerke
+        refVermerk = eintrag[0]
+        tmpanker = refVermerk.getVermerkAnker() # ref.intyp
+        titel = eintrag[1]
+        erl   = eintrag[2]
+        richtung   = eintrag[3]
+        nr = refVermerk.getVermerkNr()
+        kennung = refVermerk.getVermerkKennung()
+        if refVermerk.adr.strip() == self.adr.strip()  :
+            anker = ""
+        else:
+            anker = refVermerk.adr
+        if tmpanker == "T":
+            tmpanker = ""
+        else:
+            tmpanker = "(" + tmpanker + ")"
+        tmp2 = ""
+        if erl > " ":
+            tmp2 = "Erl. " + erl
+        tmp = " /"+tmpanker + " " + kennung + " " + nr + " " + anker +" " + tmp2
+        return tmp
+
+
 
 class Vermerk(HaushaltsObjekt):
     vermerkDict = {}
-    ivermerkDict = {}
+    invertedVermerkDict = {}
     counter = 0
     def __init__(self, adr, tgr=None, ref=None):
         super().__init__(self, adr,"vermerk", tgr=None, ref=ref)
-        Vermerk.vermerkDict.update({self.adr: self})
-        Vermerk.ivermerkDict.update({self:self.adr})
         self.vermerkNr = ""
         self.vermerkTyp = ""
         self.vermerkKennung = ""
         self.vermerkArt = ""
         self.vermerkBetrag = ""
+        self.vermerkAnker = ""
         self.verbindlich = ""
-        self.erlNrAlt = [] # format in vb
+
+        self.erlNrSuch = [] # format in vb
+        self.erlDict = {}  # benutzte Erläuterungen
         self.erlNr = [] # format in vb
-        self.erlInfo = []
+        #self.erlInfo = []
         self.cat = ""
         self.cata = ""
         self.catb = ""
@@ -289,13 +526,21 @@ class Vermerk(HaushaltsObjekt):
         self.qMinus = []
         self.zPlus  = []
         self.zMinus = []
-
         self.erlStatus = []
-        #self.erlNr2 = []  # format in erl
-        #self.statusErl = ""
-        ref.addVermerkRef(self) # ref ist der Titel
+
+        ref.addVermerkRef(self) # r
+
+        self.versionRef = Version.getVersion()
+        self.versionRef.vermerkDict.update({self.adr: self})
+        self.versionRef.invertedVermerkDict.update({self: self.adr})
+        Vermerk.vermerkDict.update({self.adr: self})
+        Vermerk.invertedVermerkDict.update({self:self.adr})
+
+        self.setHash(self.vermerkNr,self.text,self.vermerkBetrag,self.vermerkKennung)
         Vermerk.counter += 1
 
+    def setVermerkAnker(self, vermerkAnker):
+        self.vermerkAnker = vermerkAnker
     def setNr(self, nr):
         self.vermerkNr = nr
     def setText(self, text):
@@ -308,45 +553,54 @@ class Vermerk(HaushaltsObjekt):
                self.vermerkKennung = vkennung[0]
         else:
             self.vermerkKennung = vkennung
+    def setVermerkBetrag(self, betrag):
+        self.vermerkBetrag = betrag
+
+
+    def getVermerkNr(self):
+        return self.vermerkNr
     def getVermerkKennung(self):
         return self.vermerkKennung
-    def getBetrag(self):
+    def getVermerkAnker(self):
+        return self.vermerkAnker
+    def getBetragVermerk(self):
         return self.vermerkBetrag
     def setVermerkArt(self, vart):
         if isinstance(vart, list):
             if len(vart) > 0:
                 self.vermerkArt = vart[0]
+    #def setInfo(self, info):
+    #    self.info = info
 
-    def setVermerkBetrag(self, betrag):
-        self.vermerkBetrag = betrag
-    def setInfo(self, info):
-        self.info = info
     def setVerbindlich(self, verbindlich):
         self.verbindlich = verbindlich
-    def setBetrag(self, betrag):
-        self.betrag = betrag
+
+
     def setCat(self, cat):
         self.cat = cat
     def setCata(self, cata):
-        self.cata = cata
+            self.cata = cata
     def setCatb(self, catb):
         self.catb = catb
     def setCheckInfo(self, checkInfo):
         self.checkInfo = checkInfo
     def setAnzahlSaetze(self, zahl):
         self.anzahlSaetze = zahl
-    def addErlNrAlt(self, erlNr):
-        for ele in erlNr:
-            self.erlNrAlt.append(erlNr)
-    def addErlInfo(self, erlList):
-        for ele in erlList:
-            self.erlInfo.append(erlList)
-            logger.info(f"--- > {self.adr} {erlList}")
+    def setErlNrSuch(self, erlNrList):
+        self.erlNrSuch = erlNrList
     def getErlInfo(self):
-        return self.erlInfo
-    def addAnz(self,ref):
-        ref.addAnzVermerke(self)
+        # Ausgabe des ErlDict,
+        tmpList = []
+        for nr, ref in self.erlDict.items():
+            tmpList.append(f"{nr} {ref.text} : {ref.erlBetrag}")
+        return str(tmpList)
+    def getAnzErlDict(self):
+        return len(self.erlDict)
+    def getErlNrSuch(self):
+        return self.erlNrSuch
+
     def addTitel(self,qz,richtung,titel):
+        #logger.info(f"addTitel {qz} {richtung} {titel}")
         if qz == "Q":
             if richtung == "+":
                 self.qPlus.append(titel)
@@ -357,13 +611,16 @@ class Vermerk(HaushaltsObjekt):
                 self.zMinus.append(titel)
             else:
                 self.zPlus.append(titel)
+
     def addTitelNetto(self, qz, titelErl):
+        #logger.info(f"{self.adr} {self.getVermerkNr()} {self.getVermerkKennung()} addTitelNetto {qz} {titelErl}")
+        # Vermerkliste der Titel, die betroffen sind
         if qz == "Q":
             self.qNetto.append(titelErl) # im Vermerk die Titel
         else:
             self.zNetto.append(titelErl)
 
-        tmpList = titelErl
+        tmpList = titelErl.split()
         erl = ""
         if len(tmpList) > 1 :
             erl = tmpList[1]
@@ -372,26 +629,32 @@ class Vermerk(HaushaltsObjekt):
         if refTitel is not None:
             refTitel.addAnyVermerke([self, titel, erl, qz]) # am Titel die Vermerke
         else:
-            logger.info(f"addTitelNetto {qz} {titelErl} hat {titel} nicht ermittelt")
+            logger.info(f"addTitelNetto {self.adr} {self.getVermerkNr()} {self.getVermerkKennung()} {qz} {titelErl} hat {titel} nichts ermittelt")
 
 class Erl(HaushaltsObjekt):
     erlDict = {}
-    ierlDict = {}
+    invertedErlDict = {}
     counter = 0
     def __init__(self, adr, format,tgr=None, ref=None):
         adr = ref.getPk()
         super().__init__(self, adr,"Erl", tgr=None, ref=ref)
         Erl.erlDict.update({self.adr: self})
-        Erl.ierlDict.update({self: self.adr})
+        Erl.invertedErlDict.update({self: self.adr})
         self.format = format
         self.erlNr = ""
-        self.text = ""
+        #self.text = ""
         self.erlTyp = ""
         self.erlBetrag = ""
+        self.vermerkDict = {}
         #self.erlNr = []
         self.info = ""
         self.status = ""
+        self.setHash(self.erlNr,self.text,self.erlBetrag)
         ref.addErlRef(self) # ref ist der Titel
+
+        self.versionRef = Version.getVersion()
+        self.versionRef.erlDict.update({self.adr: self})
+        self.versionRef.invertedErlDict.update({self: self.adr})
         Erl.counter += 1
 
     def setErlNr(self, erlNr):
@@ -404,49 +667,72 @@ class Erl(HaushaltsObjekt):
         self.erlBetrag = erlBetrag
     def setInfo(self, info):
         self.info = info
-    def setInfo(self, status):
+    def setStatus(self, status):
         self.status = status
+    def getVermerke(self):
+        tmpList = []
+        for nr, vermerkList in self.vermerkDict.items():
+            for ref in vermerkList:
+                tmpList.append(f"{ref.getVermerkNr()} {ref.getVermerkKennung()}")
+        #if len(self.vermerkDict) > 0:
+        #    logger.info(f"Erl --- > {self.adr} {self.erlNr} {tmpList}")
+        return tmpList
+    def getAnzVermerke(self):
+        return len(self.vermerkDict)
 
 class Epl(HaushaltsObjekt):
     eplDict = {}
-    ieplDict = {}
+    invertedEplDict = {}
 
     def __init__(self, adr, text):
         super().__init__(self, adr,"Epl", tgr=None)
         Epl.eplDict.update({self.adr: self})
-        Epl.ieplDict.update({self: self.adr})
+        Epl.invertedEplDict.update({self: self.adr})
+        self.setHash(self.text)
         self.text = text
+        self.versionRef = Version.getVersion()
+        self.versionRef.eplDict.update({self.adr: self})
+        self.versionRef.invertedEplDict.update({self: self.adr})
 
 class Kap(HaushaltsObjekt):
     kapDict = {}
-    ikapDict = {}
+    invertedKapDict = {}
     def __init__(self, adr, text, ref=None):
         super().__init__(self, adr,"Kap", tgr=None, ref=ref)
         Kap.kapDict.update({self.adr: self})
-        Kap.ikapDict.update({self: self.adr})
+        Kap.invertedKapDict.update({self: self.adr})
+        self.setHash(self.text)
         self.text = text
+        self.versionRef = Version.getVersion()
+        self.versionRef.kapDict.update({self.adr: self})
+        self.versionRef.invertedKapDict.update({self: self.adr})
 
 class Tgr(HaushaltsObjekt):
     tgrDict = {}
-    itgrDict = {}
+    invertedTgrDict = {}
 
     def __init__(self, adr, tgr, text, ea, ref=None):
         super().__init__(self, adr,"Tgr", tgr=tgr+ea, ref=ref)
         Tgr.tgrDict.update({self.adr: self})
-        Tgr.itgrDict.update({self: self.adr})
+        Tgr.invertedTgrDict.update({self: self.adr})
+        self.setHash(self.text)
         self.text = text
         self.ea = ea
+        self.versionRef = Version.getVersion()
+        self.versionRef.tgrDict.update({self.adr: self})
+        self.versionRef.invertedTgrDict.update({self: self.adr})
+
 
 class VermerkObjekt(HaushaltsObjekt):
-    vhDict = {}
-    ivhDict = {}
+    vermerkObjektDict = {}
+    invertedVermerkObjektDict = {}
     counter = 0
     def __init__(self, richtung, vz, intype, outtype , flex, ref=None):  # Ref ist der Vermerk
         typo = "vh"
         adr = ref.getPk()
         super().__init__(self, adr, typo, ref=ref)
-        VermerkObjekt.ivhDict.update({self:self.adr})
-        VermerkObjekt.vhDict.update({self.adr:self.adr})
+        VermerkObjekt.invertedVermerkObjektDict.update({self:self.adr})
+        VermerkObjekt.vermerkObjektDict.update({self.adr:self})
         self.richtung = richtung
         self.vz = vz
         self.inType = intype # parLevel
@@ -461,6 +747,10 @@ class VermerkObjekt(HaushaltsObjekt):
         self.ogr = ""
         self.grp = ""
         self.titelNrList = []
+
+        self.versionRef = Version.getVersion()
+        self.versionRef.vermerkObjektDict.update({self.adr: self})
+        self.versionRef.invertedVermerkObjektDict.update({self: self.adr})
         VermerkObjekt.counter += 1
 
     def addTitelNr(self, titelNrList):
@@ -473,10 +763,12 @@ class VermerkObjekt(HaushaltsObjekt):
         return len(self.titelNrList)
 
     def getTitel(self):
-        if self.titel == "51800":
-            logger.info(f"getTitel {self.titel=}")
-            logger.info(f"getTitelVermerkH filter {xxx=} unbekannt")
+        #if self.titel == "51800":
+        #    logger.info(f"getTitel {self.titel=}")
         return self.titel
+
+    def getTgr(self):
+        return self.tgr[:2]
 
 
     def getHaushaltsobjekt(self):
@@ -497,13 +789,10 @@ class VermerkObjekt(HaushaltsObjekt):
         elif self.outType == "Grp":
             s = f"{self.epl}.{self.kap}.{self.grp}*"
         else:
+            Const.protokoll(f"Generieren Titel",f"outtype nicht bekannt {self.outType=}","Ergänzen" )
             logger.info(f"outtype nicht bekannt {self.outType=}")
-            logger.info(f"{crash}")
 
         return " " + s  # csvblankführend
-    def getTgr(self):
-        return self.tgr[:2]
-
     def setValue(self, epl, kap, tgr, titel, erlNr, hgr, ogr, grp):
         self.epl = epl
         self.kap = kap
@@ -517,17 +806,7 @@ class VermerkObjekt(HaushaltsObjekt):
         if self.outType == "Tit" or (self.outType == "Nr" and self.inType == "Tit"):
             if self.titel == "00000":
                 logger.info(f"Vh.Vermerk bei {self.outType=} {self.richtung} {self.adr=} {self.hhObjektRef.text}")
-                logger.info(f"{self.adrxx}")
-        if hgr == "5" and self.inType == "HgrX":
-            logger.info(f"Null {self.adr=} {self.hgt=} {hgr=}")
-            logger.info(f"{self.adrxx}")
-        if len(self.titel) < 5 and self.outType == "Tit": # fehler
-            logger.info(f"{self.adr=} {self.titel=} {titel=}")
-            logger.info(f"{self.adrxx}")
-        if "51800" in self.titel: # erledigt
-            logger.info(f"XXXXXXXXXXXXXXXXXXXXXXXXXXX {self.adr=} {self.titel=} {titel=}")
-            logger.info(f"XXXXXXXXXXXXXXXXXXXXXXXXXXX {self.crash=} {self.titel=} {titel=}")
-
+                Const.protokoll(f"Vermerk {self.adr}",f"VermerkTitel {self.titel} nur Nullwerte",f"{self.inType} {self.outType} {self.richtung} {self.hhObjektRef.text}")
 
     def genTitel(self, titleDict):
         #logger.info(f"   -- genTitel {self.adr} {self.inType} {self.getHaushaltsobjekt()}")
@@ -558,7 +837,8 @@ class VermerkObjekt(HaushaltsObjekt):
         if test == "00000":
             logger.info(f"   -- ParaDict: {paraDict}")
             logger.info(f"Vh.Vermerk bei {self.inType=} {self.outType=} {self.richtung=} {self.vz=} {self.adr=} {self.hhObjektRef.text}")
-            logger.info(f"{self.adrxx}")
+            Const.protokoll(f"GenTitel {self.adr} Titel mit 00000",f"{self.inType=} {self.outType=} {self.richtung=} {self.vz=}",  f"{self.adr=} {self.hhObjektRef.text}")
+            #logger.info(f"{self.adrxx}")
 
         #logger.info(f" {self.adr=}  -- ParaDict: {paraDict}")
         resultDict = self.filter(paraDict, Titel.titelDict)
@@ -669,8 +949,7 @@ class VermerkObjekt(HaushaltsObjekt):
                     if pv.strip() > "":
                         nr = pv.strip()
                 else:
-                    logger.info(f"VermerkH filter {p=} unbekannt")
-                    logger.info(f"VermerkH filter {xxx=} unbekannt")
+                    Const.protokoll(f"Generieren Filter",f"Filter {p=}  Objekt unbekannt","")
             if update:
                 #if v.getGrp() == "381" or v.getGrp() == "981":
                 #    continue
@@ -683,16 +962,16 @@ class VermerkObjekt(HaushaltsObjekt):
 
 
 class VermerkTitel(HaushaltsObjekt):
-    vTitelDict = {}
-    ivTitelDict = {}
+    vermerkTitelDict = {}
+    invertedVermerkTitelDict = {}
     counter = 0
     def __init__(self, richtung, vz, titel,titelRef=None, ref=None):  # Ref ist das Vermerkhaushaltsobjekt
         typo = "vtitel"
         #logger.info(f"typo={type(ref.hhObjektRef)}")
         adr = ref.hhObjektRef.getPk()
         super().__init__(self, adr, typo, ref=ref)
-        VermerkTitel.ivTitelDict.update({self:self.adr})
-        VermerkTitel.vTitelDict.update({self.adr:self})
+        VermerkTitel.invertedVermerkTitelDict.update({self:self.adr})
+        VermerkTitel.vermerkTitelDict.update({self.adr:self})
         self.titelRef = titelRef
         self.richtung = richtung
         self.vz = vz
@@ -701,6 +980,10 @@ class VermerkTitel(HaushaltsObjekt):
         self.erl = ""
         if len(tmp) > 1:
             self.erl  = tmp[1]
+        self.versionRef = Version.getVersion()
+        self.versionRef.vermerkTitelDict.update({self.adr: self})
+        self.versionRef.invertedVermerkTitelDict.update({self: self.adr})
+
         VermerkTitel.counter += 1
 
 

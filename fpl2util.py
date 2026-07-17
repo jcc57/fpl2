@@ -16,3 +16,6 @@ class Const:
         # logger.info(f"{xx}")
         Const.protoTab.append([f1, f2, f3])
 
+    @staticmethod
+    def getTitelCSV(titel):
+        return str(f"\'{titel}")

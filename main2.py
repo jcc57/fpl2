@@ -5,7 +5,7 @@ import unicodedata
 import os
 import re
 
-from hHh import Hobjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkH # , VermerkTitel
+from hHh import HaushaltsObjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt # , VermerkTitel
 from fpl2CSV import Fpl2CSV
 
 
@@ -515,8 +515,8 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                     #    continue
                     spalte = zeile.get("spalte")
                     neunr = zeile.get("@neunr")
-                    nr = zeile.get("@nr")
-                    # logger.info(f"EEEE3 {nr=} {neunr=} {spalte=}")
+                    nr = zeile.get("@vermerkNr")
+                    # logger.info(f"EEEE3 {vermerkNr=} {neunr=} {spalte=}")
                     erlText = ""
                     ansatz = ""
                     erlList = []
@@ -527,7 +527,7 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                             # logger.info(f"EEEE4 {ele1.get("#text")}")
                             text = ele1.get("#text")
                             if text is None:
-                                pass  # leere nr existieren in der xml
+                                pass  # leere vermerkNr existieren in der xml
                                 # logger.info(f"EEEE #text is none {spalte=} {ele1=}")
                             else:
                                 text = cleanText(text)
@@ -650,7 +650,7 @@ def extractErlaeuterung2(gesamtErl1,adr,ref=None):
                         ansatz = tmpansatz
                     else:
                         logger.info(f"ZZZZ   {xx=}")
-                    # logger.info(f"ZZZZ E {nr=} {text=} {ansatz=}")
+                    # logger.info(f"ZZZZ E {vermerkNr=} {text=} {ansatz=}")
 
                     if text == "":
                         # logger.info(f"FXF ERL2 kein Text in Erläuterung {adr} {typ=} {einzelneErl=}" )
@@ -699,7 +699,7 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
             s = ""
             vermerknr = item.get("@adr")
             if vermerknr is None:
-                vermerknr = item.get("@nr")
+                vermerknr = item.get("@vermerkNr")
                 if vermerknr is None:
                     vermerknr = "-"
             tmp = item.get("@typ")
@@ -1241,7 +1241,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
             eintrag = [vz, parLevel, f"{epl}.{kap}.{tgr}.{titel}:{erl}", f"{hgr}.{ogr}.{grp}", flex, writeElement,"x"]
             ansatzList[21] += 1
 
-            ref = VermerkH(richtung, vz, parLevel, writeElement, flex,ref=ref)
+            ref = VermerkObjekt(richtung, vz, parLevel, writeElement, flex, ref=ref)
             ref.setValue(epl,kap,tgr,titel,erl,hgr,ogr,grp)
             if alt == eintrag[2] and alt1 == eintrag[3]:
                 if epl=="04" and kap=="53" and titel == "11999":
@@ -1260,7 +1260,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
         eintrag = [vz, parLevel, f"{epl}.{kap}.{tgr}.{titel}:{erl}", f"{hgr}.{ogr}.{grp}", flex, writeElement, "x"]
         theList.append(eintrag)
         ansatzList[21] += 1
-        ref = VermerkH(richtung, vz, parLevel, writeElement, flex, ref=ref)
+        ref = VermerkObjekt(richtung, vz, parLevel, writeElement, flex, ref=ref)
         ref.setValue(epl, kap, tgr, titel, erl, hgr, ogr, grp)
 
     #for ele in theList:
@@ -1356,7 +1356,7 @@ def writethestuff():
     fieldList = fplConst.getFieldList()
     fplConst.writeCSV(fieldList, outList)
 
-def getAbstimmsummeKap(v):
+def getAbstimmsummeKap(v, ref=None):
     if not isinstance(v, dict):
         return 0,0
     einnahmen = "0"
@@ -1364,11 +1364,13 @@ def getAbstimmsummeKap(v):
     try:
         #logger.info(f"{v["kap-ueberblick"]["kap-ueb-ausgaben"]["ausgaben-art-liste"]["ausgaben-gesamt"]["zeile"]["entwurf"]["@wert"]=}")
         ausgaben  = v["kap-ueberblick"]["kap-ueb-ausgaben"]["ausgaben-art-liste"]["ausgaben-gesamt"]["zeile"]["entwurf"]["@wert"]
+        ref.setAusgaben(ausgaben)
     except:
         logger.info(f"   --- Abstimmung ZZZZ keine Datenübernahme ")
         pass
     try:
         einnahmen = v["kap-ueberblick"]["kap-ueb-einnahmen"]["einnahmen-art-liste"]["einnahmen-gesamt"]["zeile"]["entwurf"]["@wert"]
+        ref.setEinnahmen(einnahmen)
     except:
         logger.info(f"   --- Abstimmung ZZZZ keine Datenübernahme ")
         pass
@@ -1392,23 +1394,23 @@ def replacefett(path: str, encoding: str = "utf-8") -> None:
 
 if __name__ == ('__main__'):
     # -- einlesen
-    hDict = Hobjekt.hDict
-    tDict = Titel.tDict
+    hDict = HaushaltsObjekt.haushaltsObjektDict
+    tDict = Titel.titelDict
     vDict = Vermerk.vermerkDict
     erlDict = Erl.erlDict
     eplDict = Epl.eplDict
     kapDict = Kap.kapDict
     tgrDict = Tgr.tgrDict
-    vhDict = VermerkH.vhDict
+    vhDict = VermerkObjekt.vermerkObjektDict
     #
-    ihDict = Hobjekt.ihDict
-    itDict = Titel.itDict
-    ivDict = Vermerk.ivermerkDict
-    ierlDict = Erl.ierlDict
-    ieplDict = Epl.ieplDict
-    ikapDict = Kap.ikapDict
-    itgrDict = Tgr.itgrDict
-    ivhDict = VermerkH.vhDict
+    ihDict = HaushaltsObjekt.invHaushaltsObjektDict
+    itDict = Titel.invertedTitelDict
+    ivDict = Vermerk.invertedVermerkDict
+    ierlDict = Erl.invertedErlDict
+    ieplDict = Epl.invertedEplDict
+    ikapDict = Kap.invertedKapDict
+    itgrDict = Tgr.invertedTgrDict
+    ivhDict = VermerkObjekt.vermerkObjektDict
     #
     ansatzList = [0] *30
     #
