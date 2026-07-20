@@ -4,7 +4,7 @@ Modul für die Haushalsobjekte und die Versionen der Haushaltsobjekte
 """
 import logging
 import hashlib
-from  fpl2util import Const
+from   fpl2util import Const # Protokolltabellen
 
 logging.basicConfig(level=logging.INFO, format='%(name)s %(levelname)s %(message)s')
 # logging.basicConfig(level=logging.INFO, format='%(asctime)s %(name)s %(levelname)s:%(message)s')
@@ -18,14 +18,14 @@ class Version:
         return Version.aktVersion[0]
     @staticmethod
     def addVersion(version):
-        _versionRef = Version.versionDict.get(version)
-        if _versionRef is None:
+        tmp = Version.versionDict.get(version)
+        if tmp is None:
             aktVersionRef = Version(version)
             Version.versionDict.update({version:aktVersionRef})
             Version.aktVersion[0] = aktVersionRef  # immer die letzte Version
             return aktVersionRef
         else:
-            return _versionRef
+            return tmp
     @staticmethod
     def genDelta():
         #deltaDict = {}

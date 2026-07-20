@@ -1,36 +1,31 @@
 # FPL Schnittstelle Demo
 #
 import logging
-import unicodedata
+#import unicodedata
 import os
 import re
 import xmltodict
 
-from hHh import Version, HaushaltsObjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt, VermerkTitel # , VermerkTitel
-import fplConst
+from hHh import Version, HaushaltsObjekt, Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt, VermerkTitel
 from fpl2util import Const
 from fpl2CSV import Fpl2CSV
-#from main2 import anzTitelOut
+from fpldemo import Demo
 
 logging.basicConfig(level=logging.INFO, format='%(name)s %(levelname)s %(message)s')
-# logging.basicConfig(level=logging.INFO, format='%(asctime)s %(name)s %(levelname)s:%(message)s')
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
-basedir = os.path.dirname(__file__)
-logger.info(f"{basedir=}")
 
-vermerkologieDict = {}
 erlaeuterungDict = {}
-titelDict = {}
-nonTitelDict = {}
-vermerkADict = {}
-outList = []
+# titelDict = {}
+# nonTitelDict = {}
+# vermerkADict = {}
+# outList = []
 titelInList = []
-ansatzList = []
+
 
 def extractTitel(paraTitel, ref=None):
     # einzelner oder Liste der Titel
-    listTitel = getAsList(paraTitel)
+    listTitel = Const.getAsList(paraTitel)
     for item in listTitel:
         #logger.info(f" -- Titel={item}")
         # -- Titel mit Attributen
@@ -45,14 +40,14 @@ def extractTitel(paraTitel, ref=None):
             bereichsausnahme = "nein"
         ea = item.get("@ea")
         ###
-        titelInList.append(adr) # Abstimmung
+        #titelInList.append(adr) # Abstimmung
         titelRef = Titel(adr,tgr=tgr,ref=ref)
         titelRef.setBereichskennzeichen(bereichsausnahme)
         titelRef.setFunktion(funktion)
         titelRef.setFlexKennzeichen(flexibilisiert)
         ###
         # -  zweck
-        tmp = getAsList(item["zweck"]["text"])
+        tmp = Const.getAsList(item["zweck"]["text"])
         #logger.info(f"Beginn Titel: {adr} {tgr=}" )
         tmpZweck = ""
         for ele in tmp: #120168423 in 2024 lässt grüßen
@@ -62,7 +57,7 @@ def extractTitel(paraTitel, ref=None):
                 tmpZweck = tmpZweck + ele["#text"]
             else:
                 Const.protokoll(f"Zweckbestimmung Titel {adr}",f"keine ermittelt",f"keine aus zeile {tmp} in {ele} ermittelt")
-        zweck = cleanText(tmpZweck)
+        zweck = Const.cleanText(tmpZweck)
         ###
         titelRef.setZweck(zweck)
         ###
@@ -77,7 +72,7 @@ def extractTitel(paraTitel, ref=None):
         if betragSollDict is not None:
             tmp  = betragSollDict.get("@wert")
             # Abstimmung hier
-            tmp1 = cleanText(tmp)
+            tmp1 = Const.cleanText(tmp)
             betragCheck = tmp1.strip().replace(" ", "").replace("-", "")
             vz = 1
             if tmp1[0:1] == "-":
@@ -87,24 +82,24 @@ def extractTitel(paraTitel, ref=None):
                 abstimmbetrag = int(betragCheck) * vz
                 if ea == "e":
                     if kap > "88":
-                        ansatzList[14] += abstimmbetrag
+                        Const.anyCounter[14] += abstimmbetrag
                     else:
-                        ansatzList[16] += abstimmbetrag
-                        ansatzList[0] += abstimmbetrag
+                        Const.anyCounter[16] += abstimmbetrag
+                        Const.anyCounter[0] += abstimmbetrag
 
-                    ansatzList[10] += abstimmbetrag
+                    Const.anyCounter[10] += abstimmbetrag
                     betragEinnahme = tmp1
                     ###
                     titelRef.setBetrag("E",abstimmbetrag)
                     betragAusgabe = 0
                 elif ea == "a":
                     if kap > "88":
-                        ansatzList[15] += abstimmbetrag
+                        Const.anyCounter[15] += abstimmbetrag
                     else:
-                        ansatzList[17] += abstimmbetrag
-                        ansatzList[1] += abstimmbetrag
+                        Const.anyCounter[17] += abstimmbetrag
+                        Const.anyCounter[1] += abstimmbetrag
 
-                    ansatzList[11] += abstimmbetrag
+                    Const.anyCounter[11] += abstimmbetrag
                     betragEinnahme = 0
                     betragAusgabe = tmp1
                     #titelRef.setbetragA(betragAusgabe)
@@ -135,7 +130,7 @@ def extractTitel(paraTitel, ref=None):
         elif veListe is None:
             pass
         else:
-            veListe2 = getStuff(veListe,a="zeile")
+            veListe2 =  Const.getStuff(veListe,"zeile")
             zeileDaten = False
             for ele in veListe2:
                 #logger.info(f"... ve {type(ele)} {ele=}")
@@ -151,7 +146,7 @@ def extractTitel(paraTitel, ref=None):
                     titelRef.addVE(jahr,betrag)
                     ###
                     if len(jahr) > 4:
-                        #logger.info(f"... ve künftigeJahre {jahr} {betrag} {tmpa=}")
+                        #logger.info(f"... ve künftigeJahre {jahr} {betrag} {tmp}")
                         pass # hier kann auch das Jahr anders gesetzt werden
 
             #logger.info(f"... ve {veListOut=}")
@@ -160,16 +155,16 @@ def extractTitel(paraTitel, ref=None):
         vermerkOut = extractVermerk(item,"T", ref=titelRef)
 
         # -- erläuterung normal 2 spaltig
-        gesamtErl = getStuff(item,a="erlaeuterung",b="edt",c="block")
+        gesamtErl =  Const.getStuff(item,"erlaeuterung","edt","block")
         erlOut = extractErlaeuterung(gesamtErl, adr, ref=titelRef)
 
         # -- Erläuterung xx Förderung
-        gesamtErl1 = getAsList(getStuff(item,a="erlaeuterung",b="zeliste"))
+        gesamtErl1 = Const.getAsList( Const.getStuff(item,"erlaeuterung","zeliste"))
         erlOut2 = extractErlaeuterung2(gesamtErl1, adr, ref=titelRef)
 
         # -- Erläuterung mitveranschlagt
         titelMitList = []
-        mitveranschlagtListe = getAsList(getStuff(item,a="erlaeuterung",b="tmp",c="block",d="erl-zeile"))
+        mitveranschlagtListe = Const.getAsList( Const.getStuff(item,"erlaeuterung","tmp","block","erl-zeile"))
         if mitveranschlagtListe is not None:
             for ele in mitveranschlagtListe:
                 eleList = ele.get("spalte")
@@ -178,7 +173,7 @@ def extractTitel(paraTitel, ref=None):
                     betragmv = ""
                     for ele1 in eleList:
                         if ele1.get("@nr") == "1":
-                            titelmv = cleanText(ele1.get("text"))
+                            titelmv = Const.cleanText(ele1.get("text"))
                         if ele1.get("@nr") == "2":
                             betragmv = ele1.get("text")
                     titelMitList.append([titelmv,betragmv])
@@ -198,7 +193,7 @@ def extractTitel(paraTitel, ref=None):
                         #vermerkOut[j][13].append(["", "ohne Erl", ""])
                         logger.info(f"FXF ERL ohne Erläuterungen - trotz Vermerk {vermerkZeile[10]} Erläuterungen fehlen.. ")
                         logger.info(f"        {vermerkZeile}")
-                        ansatzList[6] += 1
+                        Const.anyCounter[6] += 1
                     else:
                         pass
 
@@ -263,7 +258,7 @@ def analyseCrossNr2(ref=None):
                         tmpList = []
                     tmpList.append(vermerkRef)
                     erlRef.vermerkDict.update({vermerkRef.getVermerkNr():tmpList})
-                    ansatzList[6] += 1
+                    Const.anyCounter[6] += 1
                     if onDeb:
                         logger.info(f" TTT Treffer {vermerkRef.getAdrCSV()} nr {vermerkRef.getVermerkNr()} suchte {vermerkSuch} fand  {erlRef.erlNr}")
                         logger.info(f"     Eintrag in {erlRef.vermerkDict=}")
@@ -276,7 +271,7 @@ def analyseCrossNr2(ref=None):
                 continue
             else:
                 Const.protokoll(ref.getAdrCSV(), f"Vermerk sucht Erläuterung Nr. {vermerkSuch} in {vermerkRef.getAdrCSV()}  {vermerkRef.vermerkNr}", f"Anzahl Zeilen Erläuterung")
-                ansatzList[5] += 1
+                Const.anyCounter[5] += 1
     return
 
 def extractKapitelEinAus(inkap, text, op=None, kapRef=None):
@@ -300,24 +295,24 @@ def extractKapitelEinAus(inkap, text, op=None, kapRef=None):
         aktAdr = inkap.get("@adr")
 
         #  -- Vermerke und abhängig die Erläuterungen, sind nur Format 1 normale Erläuterungen vorgesehen
-        kapitelVermerke = getStuff(inkap,a="tit-vermerk")
+        kapitelVermerke =  Const.getStuff(inkap,"tit-vermerk")
         if kapitelVermerke is not None:
             resultList = extractVermerk(kapitelVermerke,"K",ref=kapRef)
             # -- Erläuterungen nur dann, wenn auch Vermerke im Spiel sind ...
-            gesamtErl = getStuff(kapitelVermerke, a="erlaeuterung", b="edt", c="block")
+            gesamtErl =  Const.getStuff(kapitelVermerke, "erlaeuterung", "edt", "block")
             erlOut = extractErlaeuterung(gesamtErl, aktAdr, ref=kapRef)
             # resultList und erlOut sind Tabellen, die auf dieser Ebene keine Rolle mehr haben
 
         # -- 3. EinAusgaben-Art
-        kapitelEinnahmenAusgaben = getAsList(getStuff(inkap, a="einnahmen-ausgaben-art"))
+        kapitelEinnahmenAusgaben = Const.getAsList( Const.getStuff(inkap, "einnahmen-ausgaben-art"))
         if kapitelEinnahmenAusgaben is not None:
             for item in kapitelEinnahmenAusgaben:
-                titelList = getAsList(getStuff(item, a="titel"))
+                titelList = Const.getAsList( Const.getStuff(item, "titel"))
                 if titelList is not None:
                     extractTitel(titelList, ref=kapRef)
 
         # -- 4.  Tgr
-        kapitelTgrList = getAsList(getStuff(inkap, a="titelgruppe"))
+        kapitelTgrList = Const.getAsList( Const.getStuff(inkap, "titelgruppe"))
         #logger.info(f"AAA  TgrVermerkSuche   --> {kapitelTgr=} ")
         if kapitelTgrList is not None:
             for itemx in kapitelTgrList:
@@ -330,7 +325,7 @@ def extractKapitelEinAus(inkap, text, op=None, kapRef=None):
                 tgrRef = Tgr(aktAdr, aktTgr, aktText, aktea, ref=kapRef)
                 #logger.info(f"XXX vor TgrVermerkSuche   --> {itemx=} ")
                 # -- Vermerke
-                titelgruppeVermerke = getStuff(itemx, a="tit-vermerk")
+                titelgruppeVermerke =  Const.getStuff(itemx, "tit-vermerk")
                 #resultList = []
                 if titelgruppeVermerke is not None:
                     result = extractVermerk(titelgruppeVermerke, "TGR", ref=tgrRef)
@@ -338,17 +333,17 @@ def extractKapitelEinAus(inkap, text, op=None, kapRef=None):
                 #logger.info(f"extract Kapitel TGR ResultList:{aktAdr} {resultList}")
                 #
                 #erlOutList = []
-                gesamtErl = getStuff(titelgruppeVermerke, a="erlaeuterung", b="edt", c="block")
+                gesamtErl =  Const.getStuff(titelgruppeVermerke, "erlaeuterung", "edt", "block")
                 erlOut = extractErlaeuterung(gesamtErl, aktAdr, ref=tgrRef)
 
-                titelList = getAsList(getStuff(itemx, a="titel"))
+                titelList = Const.getAsList( Const.getStuff(itemx, "titel"))
                 if titelList is not None:
                     #logger.info(f"BBB Titel aus TitelgruppeSuche   --> {titel=} ")
                     #pass
                     extractTitel(titelList, ref=tgrRef)
 
         # -- Titel in Anlagen, flex Titel
-        titelList = getAsList(getStuff(inkap, a="titel"))
+        titelList = Const.getAsList( Const.getStuff(inkap, "titel"))
         if titelList is not None:
             for titel in titelList:
                 extractTitel(titel, ref=kapRef)
@@ -366,23 +361,23 @@ def extractEpl(data, filename):
     #fplConst.loadEpl(outList, aktEpl, aktText)
     # Statistik
     logger.info(f"      EPL Abstimmung vor Epl {aktEpl} ")
-    logger.info(f"          Summe hier {ansatzList[16]=} {ansatzList[17]=}")
-    ansatzList[16] = 0
-    ansatzList[17] = 0
+    logger.info(f"          Summe hier {Const.anyCounter[16]=} {Const.anyCounter[17]=}")
+    Const.anyCounter[16] = 0
+    Const.anyCounter[17] = 0
     getAbstimmsummeEpl(eplDict,ref=eplRef)
     #  -- 1 Vermerke
-    vermerkeEplE = getStuff(data,'liste','einzelplan',"einnahmen","tit-vermerk")
+    vermerkeEplE =  Const.getStuff(data,'liste','einzelplan',"einnahmen","tit-vermerk")
     if vermerkeEplE is not None:
         logger.info(f"   --> Epl listeVermerkeEplE: {vermerkeEplE} gefunden !! {xx} ")
     #  --- Hypothese, die gibts nur in Ausgaben ...
-    vermerkeEplA = getStuff(data,'liste','einzelplan',"ausgaben","tit-vermerk")
+    vermerkeEplA =  Const.getStuff(data,'liste','einzelplan',"ausgaben","tit-vermerk")
     #vermerkeEpl = []
     if isinstance(vermerkeEplA, dict):
         result = extractVermerk(vermerkeEplA,"E",ref=eplRef)
         #vermerkeEpl.append(result)
-        #logger.info(f"YTest... {vermerkeEplA=}")
+        #logger.info(f"YTest... {vermerkeEpl}")
     if isinstance(vermerkeEplA, list):
-        #logger.info(f"XTest... {vermerkeEplA=}")
+        #logger.info(f"XTest... {vermerkeEpl}")
         for ele in vermerkeEplA:
             result = extractVermerk(ele,"E")
             #vermerkeEpl.append(result)
@@ -402,18 +397,18 @@ def extractEpl(data, filename):
         #loadKap(outList, aktEpl, aktKap , aktKapitelText)
         # --  3 Abstimmung
         logger.info(f"      Abstimmung altes Kapitel")
-        logger.info(f"         Summe hier {ansatzList[10]} {ansatzList[11]}")
-        logger.info(f"         Summe xml  {ansatzList[12]} {ansatzList[13]}")
-        if str(ansatzList[10]) != str(ansatzList[12]):
+        logger.info(f"         Summe hier {Const.anyCounter[10]} {Const.anyCounter[11]}")
+        logger.info(f"         Summe xml  {Const.anyCounter[12]} {Const.anyCounter[13]}")
+        if str(Const.anyCounter[10]) != str(Const.anyCounter[12]):
             logger.info(f"              Summe Differenz DIFFF ")
-        if str(ansatzList[11]) != str(ansatzList[13]):
+        if str(Const.anyCounter[11]) != str(Const.anyCounter[13]):
             logger.info(f"              Summe Differenz DIFFF ")
         #  aktueller Plan
-        ansatzList[10] = 0
-        ansatzList[11] = 0
+        Const.anyCounter[10] = 0
+        Const.anyCounter[11] = 0
         einnahmen, ausgaben = getAbstimmsummeKap(kapitelDict,ref=kapRef)
-        ansatzList[12] = einnahmen
-        ansatzList[13] = ausgaben
+        Const.anyCounter[12] = einnahmen
+        Const.anyCounter[13] = ausgaben
         # -- Ende Abstimmung
         logger.info(f"--- Kapitel {aktAdr} {aktKapitelText} Fortsetzung nach Abstimmung ")
         # -- 2 Einnahmen und Ausgaben als Tags enthalten den Rest
@@ -440,7 +435,7 @@ def extractEpl(data, filename):
                 extractFrueherWeggefallen(v)
             elif k == "anlage":
                 logger.info(f"--- Anlage(n) bei {k} mit  {type(v)=}")
-                vListe = getAsList(v) # Anlagen können
+                vListe = Const.getAsList(v) # Anlagen können
                 for anlage in vListe:
                     if isinstance(anlage, dict):
                         logger.info(f" --- Anlage vorhanden {anlage.get("@typ")}")
@@ -461,17 +456,17 @@ def extractEpl(data, filename):
 
                                 # --- Abstimmung
                                 logger.info(f"      Abstimmung Kapitel")
-                                logger.info(f"           Summe gelesen {ansatzList[10]} {ansatzList[11]}")
-                                logger.info(f"           Summe in xml  {ansatzList[12]} {ansatzList[13]}")
-                                if str(ansatzList[10]) != str(ansatzList[12]):
+                                logger.info(f"           Summe gelesen {Const.anyCounter[10]} {Const.anyCounter[11]}")
+                                logger.info(f"           Summe in xml  {Const.anyCounter[12]} {Const.anyCounter[13]}")
+                                if str(Const.anyCounter[10]) != str(Const.anyCounter[12]):
                                     logger.info(f"               Differenz DIFFF ")
-                                if str(ansatzList[11]) != str(ansatzList[13]):
+                                if str(Const.anyCounter[11]) != str(Const.anyCounter[13]):
                                     logger.info(f"               Differenz DIFFF ")
-                                ansatzList[10] = 0
-                                ansatzList[11] = 0
+                                Const.anyCounter[10] = 0
+                                Const.anyCounter[11] = 0
                                 einnahmen, ausgaben = getAbstimmsummeKap(anlageKapitelDict,ref=kapRef)
-                                ansatzList[12] = einnahmen
-                                ansatzList[13] = ausgaben
+                                Const.anyCounter[12] = einnahmen
+                                Const.anyCounter[13] = ausgaben
                                 # -- Ende Abstimmung
                                 logger.info(f"--- Kapitel Anlagen {aktAdrAnlage} {aktKapitelTextAnlage}")
                                 logger.info(f"        mit Anlage {type(anlageKapitelDict)} ")
@@ -510,13 +505,13 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
     erlOut = []
     if gesamtErl is not None:
         # einer im Dict, sonst liste der Dicts,
-        gesamtErl1 = getAsList(gesamtErl)
+        gesamtErl1 = Const.getAsList(gesamtErl)
         # logger.info(f"EEEEG Ausgangsdaten {gesamtErl}")
         for einzelneErl in gesamtErl1:
             # logger.info(f"EEEE1  {einzelneErl.get("@typ")=} {einzelneErl=}")
             #  typ der Erl
             tmp = einzelneErl.get("@typ")
-            typ = cleanText(tmp)
+            typ = Const.cleanText(tmp)
             if typ == "DSHE0100":  # erläuterungen
                 pass
                 # continue
@@ -537,7 +532,7 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
             else:
                 pass
             tmp = einzelneErl.get("erl-zeile")
-            erlZeilen = getAsList(tmp)
+            erlZeilen = Const.getAsList(tmp)
             if erlZeilen is not None:
                 # logger.info(f"EEEE2  {erlZeilen=}")
                 for zeile in erlZeilen:
@@ -561,7 +556,7 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                                 pass  # leere vermerkNr existieren in der xml
                                 # logger.info(f"EEEE #text is none {spalte=} {ele1=}")
                             else:
-                                text = cleanText(text)
+                                text = Const.cleanText(text)
                                 erlList.append(text)
                     elif isinstance(spalte, dict):
                         tmptext = spalte.get("#text")
@@ -574,16 +569,16 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                                 #logger.info(f"     XX {erlZeilen=}")
                                 continue # nicht übernehemn
                             elif isinstance(erlText, list):
-                                erlText = cleanText(" ".join(erlText))
+                                erlText = Const.cleanText(" ".join(erlText))
                             elif isinstance(erlText, str):
-                                erlText = cleanText(erlText)
+                                erlText = Const.cleanText(erlText)
                             else:
                                 pass
                                 # logger.info(f"FXF ERL21 {adr} {typ=} {spalte=} {erlText=} ")
                         elif isinstance(tmptext, list):
-                            erlText = cleanText(" ".join(tmptext))
+                            erlText = Const.cleanText(" ".join(tmptext))
                         elif isinstance(tmptext, str):
-                            erlText = cleanText(tmptext)
+                            erlText = Const.cleanText(tmptext)
                         else:
                             pass
                             # logger.info(f"FXF ERL22 {adr} {typ=} {spalte=} {tmptext=} ")
@@ -595,27 +590,27 @@ def extractErlaeuterung(gesamtErl, adr, ref=None):
                     if erlText == "":
                         # logger.info(f"FXF ERLOHNE {adr} {typ=} {einzelneErl=}" )
                         pass
-                        ansatzList[7] += 1
+                        Const.anyCounter[7] += 1
                     if isinstance(erlText, dict):
                         erlText = erlText.get("unterstrich")
                         logger.info(f"erltext {erlText=} ")
                         #logger.info(f"erltext {abx=} ")
                     # -- cleaning
-                    erlText1 = cleanText(erlText)
+                    erlText1 = Const.cleanText(erlText)
                     erlListClean = []
                     for ele1 in erlList:
-                        erlListClean.append(cleanText(ele1))
-                    erlAnsatzClean = cleanText(erlAnsatz)
+                        erlListClean.append(Const.cleanText(ele1))
+                    erlAnsatzClean = Const.cleanText(erlAnsatz)
                     if neunr is None:
                         neunr = ""
-                    neunrClean = cleanText(neunr)
+                    neunrClean = Const.cleanText(neunr)
                     if nr is None:
                         nr = ""
-                    nrClean = cleanText(nr)
+                    nrClean = Const.cleanText(nr)
                     eintrag = [typ, adr, nrClean, neunrClean, erlText1, erlAnsatzClean, erlListClean, [], []]
                     # logger.info(f"extractErlaeuterung  {eintrag[2]=}  {eintrag[3]=}  {eintrag=} ")
                     ###
-                    ansatzList[22] += 1
+                    Const.anyCounter[22] += 1
 
                     erlRef = Erl(adr,"1", ref=ref)
                     erlRef.setErlNr(nrClean)
@@ -663,7 +658,7 @@ def extractErlaeuterung2(gesamtErl,adr,ref=None):
     if gesamtErl is not None:
         for gesamtErl1 in gesamtErl:
             erlTyp = gesamtErl1.get("@typ")
-            tabelle = getAsList(gesamtErl1.get("tabelle"))
+            tabelle = Const.getAsList(gesamtErl1.get("tabelle"))
             if onDeb:
                 logger.info(f"  je gesamtErl {erlTyp=} und jetzt  {gesamtErl1}")
                 logger.info(f"         Ermittelt {tabelle=} ")
@@ -674,16 +669,16 @@ def extractErlaeuterung2(gesamtErl,adr,ref=None):
                     #typ = itemTabelle.get("@info")
                     #if typ is None:
                     #    logger.info(f"   --> extractErlauterung2  Tabelle ohne Typ {itemTabelle=}")
-                    zeEintrag = getAsList(itemTabelle.get("ze"))
+                    zeEintrag = Const.getAsList(itemTabelle.get("ze"))
                     # normalFall
                     extractErlaeuterung2a(ref.adr, zeEintrag, erlTyp, ref=ref, erlOut2=erlOut2, onDeb=onDeb, op="1")
                     # Sonderfall versteckt hinter
-                    eintragInAusland = getAsList(getStuff(itemTabelle,a="inausland"))
+                    eintragInAusland = Const.getAsList( Const.getStuff(itemTabelle,"inausland"))
                     if eintragInAusland is not None:
                         if onDeb:
-                            logger.info(f" {ref.adr}  XXXXXXXXXXXXXX  {eintragInAusland=}")
+                            logger.info(f" {ref.adr}  XXXXXXXXXXXXXX  {eintragInAuslan}")
                         for ele in eintragInAusland:
-                            zeEintragLand = getAsList(getStuff(ele,a="ze"))
+                            zeEintragLand = Const.getAsList( Const.getStuff(ele,"ze"))
                             if zeEintragLand is not None:
                                 extractErlaeuterung2a(ref.adr, zeEintragLand, erlTyp, ref=ref, erlOut2=erlOut2, onDeb=onDeb,
                                                       op="2")
@@ -713,7 +708,7 @@ def extractErlaeuterung2a(adr, zeEintrag, typ,ref=None,erlOut2=None,onDeb=True,o
             logger.info(f"extract2 {type(tmptext)} {tmptext=}")
             Const.protokoll(f"Erläuterung {adr}",f"Zeile {tmptext}",f"nicht übernommen")
             continue
-        text = cleanText(text)
+        text = Const.cleanText(text)
         # der Ansatz
         ansatz = ""
         tmpansatz = ele.get("entwurf")
@@ -728,7 +723,7 @@ def extractErlaeuterung2a(adr, zeEintrag, typ,ref=None,erlOut2=None,onDeb=True,o
         # logger.info(f"ZZZZ E {vermerkNr=} {text=} {ansatz=}")
         if text == "":
             # logger.info(f"FXF ERL2 kein Text in Erläuterung {adr} {typ=} {einzelneErl=}" )
-            ansatzList[8] += 1
+            Const.anyCounter[8] += 1
         if nr is not None:
             zeEintrag = [typ, adr, nr, "", text, ansatz, "", [], []]
             if onDeb:
@@ -738,7 +733,7 @@ def extractErlaeuterung2a(adr, zeEintrag, typ,ref=None,erlOut2=None,onDeb=True,o
             erlRef.setText(text)
             erlRef.setErlTyp(typ)
             erlRef.setErlBetrag(ansatz)
-            ansatzList[22] += 1
+            Const.anyCounter[22] += 1
             erlOut2.append(zeEintrag)
             #logger.info(f"    ===>     {zeEintrag=}")
     tmpList = erlaeuterungDict.get(typ)
@@ -760,7 +755,7 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
         tgr = paraVermerk["@tgr"] + ea
         titel = paraVermerk.get("@titel") # nicht bei Titelgruppe gesetzt
         #logger.info(f"  -->  Vermerke für epl={epl} kap={kap} tgr={tgr} titel={titel}")
-        vermerkeList = getAsList(getStuff(paraVermerk, a="haushaltsvermerk", b="block"))
+        vermerkeList = Const.getAsList( Const.getStuff(paraVermerk, "haushaltsvermerk", "block"))
         if vermerkeList is None:
             return resultList # ohne halt
         for item in vermerkeList:
@@ -773,10 +768,10 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
                     vermerknr = "-"
             tmp = item.get("@typ")
             vermerkTyp = tmp.replace("TYP", "")[0:2]
-            vermerkArt = cleanText(item.get("@info"))
+            vermerkArt = Const.cleanText(item.get("@info"))
 
             # -- 2 String bauen
-            vermerketext = getStuff(item, a="text")
+            vermerketext =  Const.getStuff(item, "text")
             tmptext = ""
             if isinstance(vermerketext, list):
                 for item2 in vermerketext:
@@ -809,7 +804,7 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
             #    logger.info(f"  Text in  {vermerketext=} ")
             #    logger.info(f"  Text out {s=}  ")
             tmp = s.replace("Nr.", "NrX")
-            s4 = tmp +" " #  cleanText(tmp)
+            s4 = tmp +" " #  Const.cleanText(tmp)
             #logger.info(f"  -->  {s4=} ")
             # -- verbindlich oder nicht extrahieren
             #    ab 2025 sind die VVE in der Vermerkklasse besser aufzufinden
@@ -826,17 +821,17 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
                     vb = "vb3"
                     #logger.info(f"  RverbindlichY {vermerknr} {vermerkTyp} {s4=}  {pos1=}")
             if vb > "":
-                ansatzList[2] += 1
+                Const.anyCounter[2] += 1
             # -- suchen der Erläuterung hier
             erl = ""
             erlList = findTextErlaeuterung(s4)
             #
-            s4 = cleanText(tmp)
+            s4 = Const.cleanText(tmp)
             if len(s4) == 0: # keine Übernahme eines Vermerkes ohne Text
                 return resultList
             # -
             if vb > "" and erl > "":
-                ansatzList[4] += 1
+                Const.anyCounter[4] += 1
 
             # -- fortschreiben
             erlInfo = [] # Feedback der Erläuterung
@@ -855,26 +850,28 @@ def extractVermerk(paraVermerk, parObjekt, ref=None):
             vermerkRef.setErlNrSuch(erlList)
             #vermerkRef.addErlInfo(erlInfo)
             vermerkRef.setVerbindlich(vb)
-            ansatzList[20] += 1
+            Const.anyCounter[20] += 1
 
             # vb festlegen
             # - vb wird oben hier gesetzt für Vermerk
             # - erlList wird hier gesetzt
             # - erlinfo wird im Titel durch Aufruf der Crossanalyse gesetzt enthält "Nr. Erl Status E1 E2 Nr des Vermerks]
             #
-            fromList, toList, restList = analyseVermerk(eintrag, ref=vermerkRef) #     return [fromList, toList, cat, richtung, betragInfo]
+            fromList, toList, restList = Demo.analyseVermerk(eintrag, ref=vermerkRef) #     return [fromList, toList, cat, richtung, betragInfo]
             eintrag.append(fromList)
             eintrag.append(toList)
             eintrag.append(restList)
 
             resultList.append(eintrag)
 
+            """
             tmpList = vermerkologieDict.get(vermerkTyp)
             if tmpList is None:
                 vermerkologieDict.update({vermerkTyp:[eintrag]})
             else:
                 tmpList.append(eintrag)
                 vermerkologieDict.update({vermerkTyp:tmpList})
+            """
     else:
         logger.info(f"extractVermerke kein Dict für Vermerke {paraVermerk=}")
     return resultList
@@ -883,7 +880,7 @@ def findTextErlaeuterung(s4):
     pos2 = re.search(r"Erläuterung", s4, flags=re.IGNORECASE)
     erlList = []
     if pos2:
-        ansatzList[3] += 1
+        Const.anyCounter[3] += 1
         # Normalform  "xxx zu Nr 123 der Erläuterungen"
         pattern = r"zu NrX"
         posA = [m.start() for m in re.finditer(pattern, s4)]
@@ -913,7 +910,7 @@ def findTextErlaeuterung(s4):
 
 def extractWeggefallen(kap):
     #logger.info(f"  -->  weggefallen {type(kap)=} ")
-    titelListe = getAsList(getStuff(kap, a="titel"))
+    titelListe = Const.getAsList( Const.getStuff(kap, "titel"))
     #logger.info(f"{titelListe} ")
     if titelListe is not None:
         for item in titelListe:
@@ -924,7 +921,7 @@ def extractWeggefallen(kap):
 
 def extractFrueherWeggefallen(kap):
     logger.info(f"  -->  frueher weggefallen{type(kap)=}")
-    titelListe = getAsList(getStuff(kap, a="titel"))
+    titelListe = Const.getAsList( Const.getStuff(kap, "titel"))
     if titelListe is not None:
         for item in titelListe:
             #logger.info(f"      --- früher weggefallener Titel  {item.get("@adr")}  ")
@@ -932,6 +929,7 @@ def extractFrueherWeggefallen(kap):
             refTitel = Titel(adr)
             refTitel.setStatus("F")
 
+'''
 def updateNonTitel(k,v):
     vx = nonTitelDict.get(k)
     if vx is not None:
@@ -939,10 +937,10 @@ def updateNonTitel(k,v):
 
     else:
         nonTitelDict.update({k:v})
-
+'''
 # ================ Anfang Analyse der Vermerke um Titel zu bestimmen =================================
 
-def analyseVermerk(parVermerk, ref=None):
+def xanalyseVermerk(parVermerk, ref=None):
     # Analyse je Vermerk zum Titel, ref ist der Vermerk
     parTyp = parVermerk[6]
     parKennung = ref.getVermerkKennung()
@@ -1119,7 +1117,7 @@ def analyseVermerk(parVermerk, ref=None):
     #if result:
     #    betragInfo = result.group(1) + "T€"
 
-        #logger.info(f"  : {teila=} {teilb=}  ")
+        #logger.info(f"  : {teil} {teil}  ")
     if parLevel == "E" or parLevel == "K" or parLevel == "T" or parLevel == "TGR":
         #
 
@@ -1150,7 +1148,7 @@ def analyseVermerk(parVermerk, ref=None):
 
     return fromList, toList, [cat, cata, betragInfo]
 
-def getSatzList(parVermerk):
+def xgetSatzList(parVermerk):
     textin = parVermerk[9]
     textinb = re.sub(r"\.(\d)", r"X\1", textin)  # temporär für die Satzlisterkennung wird der . Ordnungsnr ausgetauscht X
     textina = replaceDatum(textinb).replace("Anlage 2 zu Kapitel 1701", "Kap. 1790").replace("Anlage 2 zu Kap. 1702 ", "Kap. 1790 ")
@@ -1177,7 +1175,7 @@ def getSatzList(parVermerk):
         #logger.info(f"  -- getSatzList: {satzList=}")
     return satzList
 
-def replaceDatum(text: str, pad_zero: bool = True) -> str:
+def xreplaceDatum(text: str, pad_zero: bool = True) -> str:
     """
     Ersetzt Datumsangaben im Format D.M.Y oder DD.MM.YYYY (mit Punkten) durch D:M:Y bzw. DD:MM:YYYY (mit Doppelpunkten).
     Wenn pad_zero True ist, werden Tag und Monat auf 2 Stellen mit führenden Nullen formatiert.
@@ -1193,7 +1191,7 @@ def replaceDatum(text: str, pad_zero: bool = True) -> str:
 
     return _DATE_RE.sub(_repl, text)
 
-def getTeilSatz(satzList, code1, code2,op=None):
+def xgetTeilSatz(satzList, code1, code2,op=None):
     # gibt zwei zu untersuchende Teile raus  aus dem ersten und dem zweiten Satz aus SatzList
     i = 0
     okInfo = ""
@@ -1236,12 +1234,12 @@ def getTeilSatz(satzList, code1, code2,op=None):
                 okInfo = "Check"
                 break
             satz = satz + satzList[i]
-    ##logger.info(f"getTeilSatz {teila=} {teilb=} {i} {okInfo}")
+    ##logger.info(f"getTeilSatz {teil} {teil} {i} {okInfo}")
     teila = re.sub(r"bis zur Höhe von\s*.+?\s*T€", "", teila)
     teila = re.sub(r"von\s*.+?\s*T€", "", teila)
     return teila, teilb, i, okInfo
 
-def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtung=None):
+def xanalyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtung=None):
     '''
     Funktion zur Ermittlung der HHStelle aus einem String in der komischen Art der FPL
     :param parSatz:
@@ -1450,7 +1448,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
                 punkt = False
             titel = titel.replace(".", "X")
             eintrag = [vz, parLevel, f"{epl}.{kap}.{tgr}.{titel}:{erl}", f"{hgr}.{ogr}.{grp}", flex, writeElement,"x"]
-            ansatzList[21] += 1
+            Const.anyCounter[21] += 1
             if onDeb:
                 logger.info(f"  -->Schreiben  {ele=} {aktElement=} {writeElement=} {eintrag}")
                 logger.info(f"  ---> Alt dazu {eintrag[2]} vs {alt} XXX {eintrag[3]} vs {alt1}")
@@ -1462,7 +1460,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
             if alt == eintrag[2] and alt1 == eintrag[3]:
                 logger.info(f"   -- analyseString (Code DOPP) doppelter Eintrag für ein Titelobjekt {ref.adr=}  {op} {eintrag}")
                 logger.info(f"      {ref.text=}")
-                ansatzList[9] += 1
+                Const.anyCounter[9] += 1
                 #logger.info(f"      {crash}")
                 #logger.info(f"XXX doppelt {xx}")
             alt = eintrag[2]
@@ -1481,7 +1479,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
         if onDeb:
             logger.info(f"  -->Schreiben im Nachlauf   {ele=} {aktElement=} {writeElement=} {eintrag}")
         theList.append(eintrag)
-        ansatzList[21] += 1
+        Const.anyCounter[21] += 1
         refvh = VermerkObjekt(richtung, vz, parLevel, writeElement, flex, ref=ref)
         refvh.setValue(epl, kap, tgr, titel, erl, hgr, ogr, grp)
 
@@ -1489,7 +1487,7 @@ def analyseString(parSatz, epl, kap, tgr, titel, parLevel, op, ref=None, richtun
     #    logger.info(f"   {op}       {ele=}")
     return theList
 
-def analyseStringReset(aktElement,epl, kap, tgr, titel, erl, hgr, ogr, grp ):
+def xanalyseStringReset(aktElement,epl, kap, tgr, titel, erl, hgr, ogr, grp ):
     x = [epl, kap, tgr, titel, erl, hgr, ogr, grp]
     #logger.info(f"  -->ResetIn {aktElement=} {x=}")
     if aktElement == "EplX":
@@ -1521,61 +1519,9 @@ def getText(parDict):
     if isinstance(parDict, dict):
         aktText = parDict["bezeichnung"]["zweck"]["text"]
     #logger.info(f"  -->  {aktText=}")
-    #    tmp = cleanText(aktText[1])
+    #    tmp = Const.cleanText(aktText[1])
     #    aktText[1] = tmp
-    return cleanText(aktText)
-
-def cleanText(parText):
-    #s2 = parText.replace(".",". ")
-    s3 = parText.replace("\n", " ")
-    s4 = s3.replace("\ufeff", " ")
-    s5 = s4.replace("\xa0", " ").replace("\u2010","").replace("\u2212"," ").replace("\u2013","") #.replace("\u0x9d","")
-    s6 = unicodedata.normalize("NFC", s5)
-    s7 = s6.replace("\u2192", " ")
-    pos1 = re.search(r"\u2192", s6, flags=re.IGNORECASE)
-    #if pos1 is not None:
-    #    logger.info(f"   ---> clean 2192 {parText} ")
-
-    result = " ".join(s7.split())
-    return result
-
-def getStuff(parDict, a=None, b=None, c=None, d=None, e=None):
-    result = None
-    if a is not None:
-        if isinstance(parDict, dict):
-            aDict = parDict.get(a)
-            result = aDict
-            if b is not None:
-                if isinstance(aDict, dict):
-                    bDict = aDict.get(b)
-                    result = bDict
-                    if c is not None:
-                        if isinstance(bDict, dict):
-                            cDict = bDict.get(c)
-                            result = cDict
-                            if d is not None:
-                                if isinstance(cDict, dict):
-                                    dDict = cDict.get(d)
-                                    result = dDict
-    return result
-
-def getAsList(par):
-    # Gibt String oder Dict gekapselt als Liste aus, Liste und None bleiben im Typ und ansonsten Meldung
-    if isinstance(par, list):
-        return par
-    elif isinstance(par, dict):
-        return [par]
-    elif isinstance(par, str):
-        return [par]
-    elif par is None:
-        return None
-    else:
-        logger.info(f"getAsList {par} typ {type(par)=} nicht vorgesehen")
-        return None
-
-#def writethestuff():
-#    fieldList = fplConst.getFieldList()
-#    fplConst.writeCSV(fieldList, outList)
+    return Const.cleanText(aktText)
 
 def getAbstimmsummeEpl(v, ref=None):
     if not isinstance(v, dict):
@@ -1647,57 +1593,10 @@ def getAbstimmsummeKap(v, ref=None):
         Const.protokoll("Abstimmung Kapitel: XML-Wert nicht numerisch",f"{einnahmen=} {ausgaben=}","")
     return einnahmen, ausgaben
 
-def replacefett(path: str) -> None:
-    import chardet
-    """
-    Liest die Datei ein, erkennt Encoding automatisch,
-    ersetzt <fett>, </fett>, <br/> durch Leerzeichen
-    und schreibt die Datei zurück.
-    Achtung: überschreibt die Datei direkt.
-    """
-    # Datei binär einlesen
-    with open(path, "rb") as f:
-        raw = f.read()
-    # Encoding automatisch erkennen
-    result = chardet.detect(raw)
-    encoding = result["encoding"] or "utf-8"
-    logger.info(f"Erkanntes Encoding: {encoding}")
-    # Datei im erkannten Encoding lesen
-    text = raw.decode(encoding)
-    # Zeilenweise ersetzen
-    lines = text.splitlines(keepends=True)
-    new_lines = []
-    for line in lines:
-        line = (
-            line.replace("<fett>", " ")
-                .replace("</fett>", " ")
-                .replace("<br/>", "  ")
-        )
-        if "<ins>" in line:
-            logger.info(f"XXUUXX   --> {line.strip()}")
-        new_lines.append(line)
-    # Datei wieder als UTF-8 speichern
-    with open(path, "w", encoding="utf-8") as f:
-        f.writelines(new_lines)
-
-
-def replacefett2(path: str, encoding: str = "utf-8") -> None:
-    """
-    Liest die ganze Datei, ersetzt in jeder Zeile <fett> oder </fett> durch ""  und schreibt zurück.
-    Grund: xmltodict zerlegt, aber wenn nur Zahlen fett gestellt sind, ist die Position in der Zeile nicht zuordenbar.
-    Achtung: überschreibt die Datei direkt.
-    """
-    with open(path, "r",encoding=encoding) as f:
-        lines = f.readlines()
-    with open(path, "w",encoding=encoding) as f:
-        for line in lines:
-            f.write(line.replace("<fett>"," ").replace("</fett>"," ").replace("<br/>","  "))
-            if line.find("<ins>") != -1:
-                logger.info(f"XXUUXX   --> {line}")
 
 if __name__ == ('__main__'):
 
-    ansatzList = [0] *40
+
     work = os.path.dirname(__file__)
     print(work)
     work = r"C:\Users\georg\desktop\fpl"
@@ -1707,15 +1606,16 @@ if __name__ == ('__main__'):
     work1 = os.path.join(work, "xmlfettfrei")
     #work1 = os.path.join(work, "xmls")
     #
+    #work2 = os.path.join(work1, "test")
     work2 = os.path.join(work1, "2026-2")
     #work2a = os.path.join(work1, "vorl25")
-    #work2a = os.path.join(work1, "2025-2")
+    work2a = os.path.join(work1, "2025-2")
     #work2 = os.path.join(work1, "2024")
     #
     #work3 = os.path.join(work2, "druckstueck_einzelplan_09.xml")
     #work3 = os.path.join(work2, "druckvariante_einzelplan_09.xml")
     #work3 = os.path.join(work2, "epl10_a.xml")
-    #work3a = os.path.join(work2a, "*.xml")
+    work3a = os.path.join(work2a, "*.xml")
     work3 = os.path.join(work2, "*.xml")
     #
     logger.info(f"Verzeichnis {work3}")
@@ -1728,7 +1628,6 @@ if __name__ == ('__main__'):
 
     #myfilelista = glob.glob(work3a)
     myfilelist = glob.glob(work3)
-    myfilelist =  myfilelist
     #myfilelist = myfilelista  + myfilelist
     logger.info(f"Verzeichnis {myfilelist=}")
     filename = "test"
@@ -1737,13 +1636,17 @@ if __name__ == ('__main__'):
         #raw = open(fx, "rb").read()
         #print(raw[1000:2000])
         #break
-        #replacefett(fx)
-        logger.info(f"... {fx}")
+        if False:
+            Const.replacefett(fx)
+            logger.info(f"... {fx}")
         with open(fx, encoding="utf-8") as f:
-            data = xmltodict.parse(f.read(), force_list=("kapitel",))
-
+            try:
+                data = xmltodict.parse(f.read(), force_list=("kapitel",))
+            except Exception as e:
+                logger.error("XML konnte nicht geparst werden: %s", e)
+                break
         # -- Filenamen rausfischen
-        headerInfo = getStuff(data,a="liste",b="kopf-par",c="zbea",d="haushalt")
+        headerInfo =  Const.getStuff(data,"liste","kopf-par","zbea","haushalt")
         headerJahr = ""
         if isinstance(headerInfo, dict):
             logger.info(f"Header: {headerInfo=}")
@@ -1756,7 +1659,7 @@ if __name__ == ('__main__'):
             headerJahr = tmp[1]
             filename = headerInfo.replace(" ","")
         # -- Version rausfischen, den Filenamen auch dort reinschreiben
-        headerVersion = getStuff(data,a="liste",b="kopf-par",c="guiadru",d="layout")
+        headerVersion =  Const.getStuff(data,"liste","kopf-par","guiadru","layout")
         headerVersion1 = headerVersion.replace(" ","")
         headerVersion2 = headerJahr + headerVersion1
         versionRef = Version.addVersion(headerVersion2)
@@ -1768,7 +1671,7 @@ if __name__ == ('__main__'):
         Const.protokoll("Datei",dateiname[-1],f"{headerInfo} Version {headerVersion1} ")
         extractEpl(data, f)
         logger.info(f"   ---  Ende Epl Abstimmung Ende Epl  ")
-        logger.info(f"        Summe hier {ansatzList[16]=} {ansatzList[17]=}")
+        logger.info(f"        Summe hier {Const.anyCounter[16]=} {Const.anyCounter[17]=}")
 
     # -- auswerten
     #for k,v in vermerkologieDict.items():
@@ -1823,21 +1726,21 @@ if __name__ == ('__main__'):
             filename = "test" + version
         theCSV.writeIt(filename=filename)
 
-    Const.protokoll("Gesamt","Einnahmen",ansatzList[0])
-    Const.protokoll("      ","Ausgaben ",ansatzList[1])
-    Const.protokoll("      ","Einnahmen Kap > 88",ansatzList[14])
-    Const.protokoll("      ","Ausgaben Kap > 88",ansatzList[15])
+    Const.protokoll("Gesamt","Einnahmen",Const.anyCounter[0])
+    Const.protokoll("      ","Ausgaben ",Const.anyCounter[1])
+    Const.protokoll("      ","Einnahmen Kap > 88",Const.anyCounter[14])
+    Const.protokoll("      ","Ausgaben Kap > 88",Const.anyCounter[15])
     Const.protokoll("Titel" ,anzTitelOut,"")
-    Const.protokoll("Erläuterungen",f"{ansatzList[22]}","")
-    Const.protokoll("Vermerke", f"{ansatzList[21]}","")
-    #Const.protokoll("Erläuterung im Vermerk ohne Referenz", {ansatzList[9]})
-    #Const.protokoll("Erläuterung im Vermerk ohne Referenz", {ansatzList[9]})
+    Const.protokoll("Erläuterungen",f"{Const.anyCounter[22]}","")
+    Const.protokoll("Vermerke", f"{Const.anyCounter[21]}","")
+    #Const.protokoll("Erläuterung im Vermerk ohne Referenz", {Const.anyCounter[9]})
+    #Const.protokoll("Erläuterung im Vermerk ohne Referenz", {Const.anyCounter[9]})
     Fpl2CSV.writeProt(Const.protoFields,Const.protoTab, filename=filename)
 
     logger.info(f"Ende gelesen und geschrieben {anzTitelOut} ")
-    logger.info(f"Summe Ansatz Einnahmen    {ansatzList[0]}   Ausgaben   {ansatzList[1]} ")
-    logger.info(f"Summe Ansatz Einnahmen90  {ansatzList[14]}  Ausgaben90 {ansatzList[15]} ")
-    logger.info(f"Vermerke: verbindlich {ansatzList[2]} Erläuterung {ansatzList[3]} beides {ansatzList[4]} Vermerke gesamt {ansatzList[20]} Erstelte VermerkObjekte {ansatzList[21]} ")
-    logger.info(f"Vermerk-Erläuterung Referenz auf Erläuterung nicht gefunden {ansatzList[5]} gefunden {ansatzList[6]}  Erläuterungen gesamt   {ansatzList[22]}")
-    logger.info(f"Erläuterung: ohne Text Format1 {ansatzList[7]} Format2  {ansatzList[8]}")
-    logger.info(f"Doppelte Eintragungen für HVObjekte aufgrund der Vermerkanalyse {ansatzList[9]}")
+    logger.info(f"Summe Ansatz Einnahmen    {Const.anyCounter[0]}   Ausgaben   {Const.anyCounter[1]} ")
+    logger.info(f"Summe Ansatz Einnahmen90  {Const.anyCounter[14]}  Ausgaben90 {Const.anyCounter[15]} ")
+    logger.info(f"Vermerke: verbindlich {Const.anyCounter[2]} Erläuterung {Const.anyCounter[3]} beides {Const.anyCounter[4]} Vermerke gesamt {Const.anyCounter[20]} Erstelte VermerkObjekte {Const.anyCounter[21]} ")
+    logger.info(f"Vermerk-Erläuterung Referenz auf Erläuterung nicht gefunden {Const.anyCounter[5]} gefunden {Const.anyCounter[6]}  Erläuterungen gesamt   {Const.anyCounter[22]}")
+    logger.info(f"Erläuterung: ohne Text Format1 {Const.anyCounter[7]} Format2  {Const.anyCounter[8]}")
+    logger.info(f"Doppelte Eintragungen für HVObjekte aufgrund der Vermerkanalyse {Const.anyCounter[9]}")
