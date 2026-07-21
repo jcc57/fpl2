@@ -1,7 +1,9 @@
 """
-File enthält statische Klassen, die aus den in Dict liegenden XML Daten die Einzelplan bis Titel anlegen.
-die Haushaltsobjekte der Reihe nach anlegen (Epl, Kap, Tgr, Titel, Vermerke und Erläuterungen).
-Die in den Vermerktexten liegenden Informationen sind getrennt in fpldemo abgelegt.
+Enthält statische Klasse Extract, die alle Funktionen enthält, um aus den im Dict liegenden XML Daten die
+Haushaltsobjekte der Reihe nach anzulegen (Epl, Kap, Tgr, Titel, Vermerke und Erläuterungen).
+Die in den Text der Vermerke liegenden Informationen sind getrennt in fpldemo abgelegt. Grundidee ist,
+das diese Daten eines Tages die fpl direkt liefert.
+Hinweis zur Abstimmung. Der elegante Weg ist, diese nur über die Objekte abzuwickeln
 """
 
 import logging
@@ -19,59 +21,48 @@ class Extract:
     erlaeuterungDict = {}
 
     @staticmethod
-    def extractEpl(data, filename):
+    def extractEplKap(data, filename):
         """
-        Ermittelt Daten des Einzelplanes
-        :param data:
-        :param filename:
+        Ermittelt Daten des Einzelplanes und der Kapitel, verzweigt auf die Kapitel Einnahmen Ausgaben
+        Unter den Einnahmen und Ausgaben liegen auch die Anlagen, die vergleichbar aufgebaut sind.
+        :param data: aus xmltodict der gesamte xml File des Einzelplanes
+        :param filename: Name des Files
         :return:
         """
-        # logger.info(f"   --> {filename} Start ")
+        # -- 1 Epl Angelegenheiten
+        # -- 1.1 Epl selbst
         eplDict = data["liste"]["einzelplan"]
         aktAdr = eplDict["@adr"]
         aktEpl = eplDict["@epl"]
         aktText = Extract.getText(eplDict)
         eplRef = Epl(aktAdr, aktText)
-        # -- export Text Epl
-        # fplConst.loadEpl(outList, aktEpl, aktText)
-        # Statistik
+        # -- 1.2 Abstimmung alt, kann entfallen
         logger.info(f"      EPL Abstimmung vor Epl {aktEpl} ")
         logger.info(f"          Summe hier {Const.anyCounter[16]=} {Const.anyCounter[17]=}")
         Const.anyCounter[16] = 0
         Const.anyCounter[17] = 0
+        # -- 1.3 Ergänzung des Epl Objekts um die Abstimmsummen aus der FPL
         Extract.getAbstimmsummeEpl(eplDict, ref=eplRef)
-        #  -- 1 Vermerke
+        #  -- 1.4 Vermerke zum Epl erstellen
         vermerkeEplE = Const.getStuff(data, 'liste', 'einzelplan', "einnahmen", "tit-vermerk")
         if vermerkeEplE is not None:
-            logger.info(f"   --> Epl listeVermerkeEplE: {vermerkeEplE} gefunden !! {xx} ")
-        #  --- Hypothese, die gibts nur in Ausgaben ...
-        vermerkeEplA = Const.getStuff(data, 'liste', 'einzelplan', "ausgaben", "tit-vermerk")
-        # vermerkeEpl = []
-        if isinstance(vermerkeEplA, dict):
-            result = Extract.extractVermerk(vermerkeEplA, "E", ref=eplRef)
-            # vermerkeEpl.append(result)
-            # logger.info(f"YTest... {vermerkeEpl}")
+            logger.info(f"   --> Epl listeVermerkeEplE: {vermerkeEplE} gefunden !! ")
+            Const.protolollfehler(aktAdr,"Epl mit Einnahmevermerken","Anpassen ")
+            #  --- Hypothese, Vermerke gibts nur in Ausgaben ... stimmte bisher
+        vermerkeEplA = Const.getAsList(Const.getStuff(data, 'liste', 'einzelplan', "ausgaben", "tit-vermerk"))
         if isinstance(vermerkeEplA, list):
-            # logger.info(f"XTest... {vermerkeEpl}")
             for ele in vermerkeEplA:
-                result = Extract.extractVermerk(ele, "E")
-                # vermerkeEpl.append(result)
-        # updateNonTitel(aktAdr,[aktAdr, aktText, vermerkeEpl])
-        # -- 2 Kapitel in Einnahmen Ausgaben
-        kapitelListe = data['liste']['einzelplan'][
-            'kapitel']  # ["einnahmen-ausgaben-art"]#["tit-vermerk"]["haushaltsvermerk"]["block"]
+                result = Extract.extractVermerk(ele, "E", ref=eplRef)
+        #
+        # -- 2 Kapitel
+        kapitelListe = Const.getAsList(Const.getStuff(data,'liste','einzelplan','kapitel'))
         for kapitelDict in kapitelListe:
-            # -- 1 Bezeichnung und Objekt in Dict anlegen
+            # -- 2.1 Kapitel mit Bezeichnung und Bezug auf Epl anlegen
             aktAdr = kapitelDict["@adr"]
-            aktEpl = kapitelDict["@epl"]
-            aktKap = kapitelDict["@kap"]
             aktKapitelText = Extract.getText(kapitelDict)
             kapRef = Kap(aktAdr, aktKapitelText, ref=eplRef)
-            # -- 2 Kapitel nach Excel und in Dict
             logger.info(f"--- Kapitel {aktAdr} {aktKapitelText}")
-            # nonTitelDict.update({aktAdr: [aktAdr, aktKapitelText,[]]})  # Vermerke kommen später das ist der Platzhalter
-            # loadKap(outList, aktEpl, aktKap , aktKapitelText)
-            # --  3 Abstimmung
+            # -- 2.2 Abstimmung alt kann entfallen
             logger.info(f"      Abstimmung altes Kapitel")
             logger.info(f"         Summe hier {Const.anyCounter[10]} {Const.anyCounter[11]}")
             logger.info(f"         Summe xml  {Const.anyCounter[12]} {Const.anyCounter[13]}")
@@ -79,19 +70,17 @@ class Extract:
                 logger.info(f"              Summe Differenz")
             if str(Const.anyCounter[11]) != str(Const.anyCounter[13]):
                 logger.info(f"              Summe Differenz ")
-            #  aktueller Plan
+            #  aktuelle Kapitel
             Const.anyCounter[10] = 0
             Const.anyCounter[11] = 0
-            einnahmen, ausgaben = Extract.getAbstimmsummeKap(kapitelDict, ref=kapRef)
+            einnahmen, ausgaben = Extract.getAbstimmsummeKap(kapitelDict, ref=kapRef) # Abstimmung neu
             Const.anyCounter[12] = einnahmen
             Const.anyCounter[13] = ausgaben
-            # -- Ende Abstimmung
             logger.info(f"--- Kapitel {aktAdr} {aktKapitelText} Fortsetzung nach Abstimmung ")
-            # -- 2 Einnahmen und Ausgaben als Tags enthalten den Rest
-            # if aktKap == "05":
-            #    logger.info(f"............{kapitelDict=}")
+            #
+            # -- 2.3 Einnahmen und Ausgaben der Kapitel als Tags enthalten den Rest
             for k, v in kapitelDict.items():
-                # logger.info(f"===>  {k} ")
+                # 2.3.1 Titel und Tgr
                 if k == "einnahmen" or k == "ausgaben":
                     if isinstance(v, list):
                         for item in v:
@@ -103,33 +92,26 @@ class Extract:
                         Extract.extractKapitelEinAus(v, k, kapRef=kapRef)
                     else:
                         logger.info(f"--- Kapitel {k} {v}")
-                        logger.info(f"{kyyy} ")
-
+                        Const.protolollfehler(aktAdr, "Kapitel Einnahmen Ausgaben ohne Daten", "Anpassen ")
                 elif k == "gg-vorjahr-weggefallen":
                     Extract.extractWeggefallen(v)
                 elif k == "frueher-weggefallen":
                     Extract.extractFrueherWeggefallen(v)
                 elif k == "anlage":
                     logger.info(f"--- Anlage(n) bei {k} mit  {type(v)=}")
-                    vListe = Const.getAsList(v)  # Anlagen können
+                    vListe = Const.getAsList(v)
                     for anlage in vListe:
                         if isinstance(anlage, dict):
                             logger.info(f" --- Anlage vorhanden {anlage.get("@typ")}")
                             typ = anlage.get("@typ")
                             if typ == "kapitel":
-                                # logger.info(f"--->>> Anlage mit {anlage}")
                                 anlageKapitelListe = anlage.get("kapitel")
-                                # logger.info(f"--->>> Anlage mit {anlage}")
                                 for anlageKapitelDict in anlageKapitelListe:
                                     # -- Anlage Kapitel export
                                     aktAdrAnlage = anlageKapitelDict["@adr"]
-                                    aktKapAnlage = anlageKapitelDict["@kap"]
                                     aktKapitelTextAnlage = Extract.getText(anlageKapitelDict)
-                                    # nonTitelDict.update({aktAdrAnlage: [aktAdrAnlage, aktKapitelTextAnlage, []]})
-                                    # loadKap(outList, aktEpl, aktKapAnlage, aktKapitelTextAnlage)
                                     kapRef = Kap(aktAdrAnlage, aktKapitelTextAnlage, ref=eplRef)
-
-                                    # --- Abstimmung
+                                    # --- Abstimmung auch der Anlage, nur Extract ist wichtig
                                     logger.info(f"      Abstimmung Kapitel")
                                     logger.info(
                                         f"           Summe gelesen {Const.anyCounter[10]} {Const.anyCounter[11]}")
@@ -149,7 +131,6 @@ class Extract:
                                     logger.info(f"        mit Anlage {type(anlageKapitelDict)} ")
                                     for ka, va in anlageKapitelDict.items():
                                         if ka == "einnahmen" or ka == "ausgaben":
-                                            # logger.info(f"    ....        Anlage {ka} {va}")
                                             if isinstance(va, list):
                                                 for itema in va:
                                                     # logger.info(f"extractEpl --- Anlage extractKapitel (liste)")
@@ -163,108 +144,92 @@ class Extract:
                                                 # logger.info(f"extractEpl --- Anlage extractKapitel (dict) ")
                                                 Extract.extractKapitelEinAus(va, ka, kapRef=kapRef)
                                             else:
-                                                # logger.info(f"extractEpl --- Anlage extractKapitel {itema}")
-                                                logger.info(f"--- AnlageKapitel {ka} {va}")
-                                                logger.info(f"Anlagekapitel Struktur", f"nicht verarbeitet", f"{va} ")
+                                                Const.protolollfehler(aktAdr,
+                                                                      "Anlagekapitel Einnahmen Ausgaben - Anlage nicht ein Dict",
+                                                                      "Anpassen ")
                                         elif ka == "anlage gg-vorjahr-weggefallen":
                                             Extract.extractWeggefallen(v)
                                         elif ka == "anlage frueher-weggefallen":
                                             Extract.extractFrueherWeggefallen(v)
                                         else:
-                                            pass
-                                else:
-                                    pass
-                                    # logger.info(f"KKKK00 Anlage ist nicht typ Kapitel {ka} {va}")
+                                            pass # andere Tags
+
+                        else:
+                            Const.protolollfehler(aktAdr, "Kapitel Einnahmen Ausgaben Anlage nicht ein Dict", "Anpassen ")
                 else:
-                    pass
-                    # logger.info(f"KKKK0 Info --- Kapitel Pfad {k=} nicht verabreitet")
+                    pass # andere Tags am Kapitel
 
     @staticmethod
     def extractKapitelEinAus(inkap, text, op=None, kapRef=None):
         """
         Extraktion unterhalb des Kapitels die Tags für Einnahmen oder Ausgaben
-        :param inkap:
-        :param text:
-        :param op:
-        :param kapRef:
+        :param inkap: dict mit den Daten
+        :param text: "Einnahmen" oder "Ausgaben"
+        :param op: "flex" oder leer, bei Anlagen nur leer
+        :param kapRef: Referenz des Kapitelobjektes
         :return:
         """
-        # logger.info(f"extract KapitelEinAus {text=} {inkap}")
-
-        # -- 0 vorweg Anzeige ggf. FlexEinnahmen-Ausgaben
-        if op is not None:  # op waren flex Kapitel, siehe extractEpl, falls diese gesondert behandelt werden sollten...
-            pass  # ... was aber nicht passiert
-            # logger.info(f"  --> extractKapitel{type(inkap)=} sollten Flex Ausgaben sein " )
-
+        # logger.info(f"extractKapitelEinAus {text=} {inkap}")
         if isinstance(inkap, dict):
-            # -- zum KapitelEinnahmen oder Ausgaben oder Anlagen die Auswertung
             aktAdr = inkap.get("@adr")
-
-            #  -- Vermerke und abhängig die Erläuterungen, sind nur Format 1 normale Erläuterungen vorgesehen
+            #  -- 1. Vermerke und abhängig die Erläuterungen, es sind nur Format1 normale Erläuterungen vorgesehen
+            #        die Projektförderung ist immer nur am Titel, nicht an Einnahmen Ausgaben des Kapitels
             kapitelVermerke = Const.getStuff(inkap, "tit-vermerk")
             if kapitelVermerke is not None:
-                resultList = Extract.extractVermerk(kapitelVermerke, "K", ref=kapRef)
+                Extract.extractVermerk(kapitelVermerke, "K", ref=kapRef)
                 # -- Erläuterungen nur dann, wenn auch Vermerke im Spiel sind ...
                 gesamtErl = Const.getStuff(kapitelVermerke, "erlaeuterung", "edt", "block")
-                erlOut = Extract.extractErlaeuterung(gesamtErl, aktAdr, ref=kapRef)
-                # resultList und erlOut sind Tabellen, die auf dieser Ebene keine Rolle mehr haben
-
-            # -- 3. EinAusgaben-Art
+                Extract.extractErlaeuterung(gesamtErl, aktAdr, ref=kapRef)
+            # -- 2. EinAusgaben-Art, dahinter liegen die Titel
             kapitelEinnahmenAusgaben = Const.getAsList(Const.getStuff(inkap, "einnahmen-ausgaben-art"))
             if kapitelEinnahmenAusgaben is not None:
                 for item in kapitelEinnahmenAusgaben:
                     titelList = Const.getAsList(Const.getStuff(item, "titel"))
                     if titelList is not None:
                         Extract.extractTitel(titelList, ref=kapRef)
-
-            # -- 4.  Tgr
+            # -- 3.  Tgr
             kapitelTgrList = Const.getAsList(Const.getStuff(inkap, "titelgruppe"))
             # logger.info(f"AAA  TgrVermerkSuche   --> {kapitelTgr=} ")
             if kapitelTgrList is not None:
                 for itemx in kapitelTgrList:
-                    # logger.info(f"YYY nach TgrVermerkSuche   --> {itemx=} ")
-                    # -- die Titelgruppe
+                    # -- 3.1 die Titelgruppe als Objekt
                     aktAdr = itemx.get("@adr")
                     aktea = itemx.get("@ea")
                     aktTgr = itemx.get("@tgr")
                     aktText = Extract.getText(itemx)
                     tgrRef = Tgr(aktAdr, aktTgr, aktText, aktea, ref=kapRef)
-                    # logger.info(f"XXX vor TgrVermerkSuche   --> {itemx=} ")
-                    # -- Vermerke
+                    # -- 3.2 die Vermerke der Titelgruppe und Erläuterungen immer
                     titelgruppeVermerke = Const.getStuff(itemx, "tit-vermerk")
-                    # resultList = []
                     if titelgruppeVermerke is not None:
-                        result = Extract.extractVermerk(titelgruppeVermerke, "TGR", ref=tgrRef)
-                        # resultList.append(result)
-                    # logger.info(f"extract Kapitel TGR ResultList:{aktAdr} {resultList}")
-                    #
-                    # erlOutList = []
+                        Extract.extractVermerk(titelgruppeVermerke, "TGR", ref=tgrRef)
                     gesamtErl = Const.getStuff(titelgruppeVermerke, "erlaeuterung", "edt", "block")
-                    erlOut = Extract.extractErlaeuterung(gesamtErl, aktAdr, ref=tgrRef)
-
+                    Extract.extractErlaeuterung(gesamtErl, aktAdr, ref=tgrRef)
+                    # -- 3.3 die Titel der Titelgruppe
                     titelList = Const.getAsList(Const.getStuff(itemx, "titel"))
                     if titelList is not None:
-                        # logger.info(f"BBB Titel aus TitelgruppeSuche   --> {titel=} ")
-                        # pass
                         Extract.extractTitel(titelList, ref=tgrRef)
 
-            # -- Titel in Anlagen, flex Titel
+            # -- 4. Titel in Anlagen, flex Titel, die nicht unterhalb der Einnahmen, Ausgaben stehen
             titelList = Const.getAsList(Const.getStuff(inkap, "titel"))
             if titelList is not None:
                 for titel in titelList:
                     Extract.extractTitel(titel, ref=kapRef)
         else:
-            logger.info(f"   -->> XXX Kapitel ist kein Dict : {inkap} {bbb}")
+            Const.protolollfehler("", "Einnahmen Ausgaben nicht ein Dict", "Anpassen ")
 
     @staticmethod
     def extractTitel(paraTitel, ref=None):
-        # einzelner oder Liste der Titel
-        listTitel = Const.getAsList(paraTitel)
+        """
+        Extraktion der Titel
+        :param paraTitel: ein Titel oder die Liste der Titel
+        :param ref: Referenz auf Kapitel oder Titelgruppe
+        :return:
+        """
+        listTitel = Const.getAsList(paraTitel) # Normalisierung der Liste
         for item in listTitel:
             # logger.info(f" -- Titel={item}")
-            # -- Titel mit Attributen
+            # -- 1. Titel anlegen
             adr = item.get("@adr")
-            epl = item.get("@epl")
             kap = item.get("@kap")
             tgr = item.get("@tgr")
             funktion = item["funktion"]
@@ -273,16 +238,12 @@ class Extract:
             if bereichsausnahme is None:
                 bereichsausnahme = "nein"
             ea = item.get("@ea")
-            ###
-            # titelInList.append(adr) # Abstimmung
             titelRef = Titel(adr, tgr=tgr, ref=ref)
             titelRef.setBereichskennzeichen(bereichsausnahme)
             titelRef.setFunktion(funktion)
             titelRef.setFlexKennzeichen(flexibilisiert)
-            ###
-            # -  zweck
+            # -- 2 Zweckbestimmung ergänzen
             tmp = Const.getAsList(item["zweck"]["text"])
-            # logger.info(f"Beginn Titel: {adr} {tgr=}" )
             tmpZweck = ""
             for ele in tmp:  # 120168423 in 2024 lässt grüßen
                 if isinstance(ele, str):
@@ -290,28 +251,21 @@ class Extract:
                 elif isinstance(ele, dict):
                     tmpZweck = tmpZweck + ele["#text"]
                 else:
-                    Const.protokoll(f"Zweckbestimmung Titel {adr}", f"keine ermittelt",
-                                    f"keine aus zeile {tmp} in {ele} ermittelt")
+                    Const.protolollfehler(adr, "Titel Zweckbestimmung nicht ermittelt", f"Prüfen {tmp} in {ele}")
             zweck = Const.cleanText(tmpZweck)
-            ###
             titelRef.setZweck(zweck)
-            ###
-            # -- Beträge Einnahmen Ausgaben
-            betragEinnahme = ""
-            betragAusgabe = ""
+            # -- 3. Beträge Einnahmen Ausgaben
             betraege = item.get("betraege")
             betragSollDict = betraege.get("entwurf")
-            # betragIstDict = betraege.get("ist") # brauchen wir aktuell nicht
-            betragRestDict = betraege.get("rest")
-            # -- Betrag Soll
+            betragRestDict = betraege.get("rest") # brauchen wir ggf., der Istbetrag ist nicht hier
+            # -- 4. Betrag Soll; wie in der Abstimmung überall anyCounter ist "deprecated"
             if betragSollDict is not None:
                 tmp = betragSollDict.get("@wert")
                 # Abstimmung hier
                 tmp1 = Const.cleanText(tmp)
                 betragCheck = tmp1.strip().replace(" ", "").replace("-", "")
                 vz = 1
-                if tmp1[0:1] == "-":
-                    # logger.info(f"Vorzeichen negativ...")
+                if tmp1[0:1] == "-": # Vorzeichen explizit gesetzt
                     vz = -1
                 if betragCheck.isdigit():
                     abstimmbetrag = int(betragCheck) * vz
@@ -323,10 +277,7 @@ class Extract:
                             Const.anyCounter[0] += abstimmbetrag
 
                         Const.anyCounter[10] += abstimmbetrag
-                        betragEinnahme = tmp1
-                        ###
                         titelRef.setBetrag("E", abstimmbetrag)
-                        betragAusgabe = 0
                     elif ea == "a":
                         if kap > "88":
                             Const.anyCounter[15] += abstimmbetrag
@@ -335,21 +286,14 @@ class Extract:
                             Const.anyCounter[1] += abstimmbetrag
 
                         Const.anyCounter[11] += abstimmbetrag
-                        betragEinnahme = 0
-                        betragAusgabe = tmp1
-                        # titelRef.setbetragA(betragAusgabe)
                         titelRef.setBetrag("A", abstimmbetrag)
                     else:
-                        Const.protokoll("Titel EA Kennzeichen", f"{ea} nicht e/a ...",
+                        Const.protokollfehler("Titel EA Kennzeichen", f"{ea} nicht e/a ...",
                                         f"Betrag nicht zugeordnet - ggf. Abstimmfehler")
                 else:
-                    Const.protokoll("Titel Betrag nicht Ziffern", f"Titel {adr}",
+                    Const.protokollfehler("Titel Betrag nicht Ziffern", f"Titel {adr}",
                                     f"Werte aus {tmp}, aufbereitet {betragCheck}")
-            else:
-                betragEinnahme = "0"
-                betragAusgabe = "0"
-
-            #  -- Beträge Reste, kann man nehmen
+            #  -- 5 Betrag der Reste, kann man nehmen
             betragRest = ""
             if betragRestDict is not None:
                 if isinstance(betragRestDict, dict):
@@ -358,12 +302,12 @@ class Extract:
                     betragRest = betragRestDict
             else:  #
                 betragRest = "-"
-            titelRef.betragR = betragRest
+            titelRef.betragR = betragRest # setter ?
 
-            # --  ve
+            # --  6 VE
             veListe = item.get("ve")
             if isinstance(veListe, list):
-                pass
+                Const.protokollfehler(adr, "Titel mit VE als Liste", "anpassen")
             elif veListe is None:
                 pass
             else:
@@ -373,33 +317,27 @@ class Extract:
                     # logger.info(f"... ve {type(ele)} {ele=}")
                     if ele["text"] == "davon fällig:":
                         zeileDaten = True
-                        continue
+                        continue # irrelevant
                     if zeileDaten:
                         tmpa = ele["text"]["#text"]
                         jahr = tmpa.replace("im Haushaltsjahr ", "").replace(" bis zu", "")
                         betrag = ele["betrag"]["@wert"]
-                        # veListOut.append([jahr, betrag])
-                        ###
                         titelRef.addVE(jahr, betrag)
-                        ###
                         if len(jahr) > 4:
                             # logger.info(f"... ve künftigeJahre {jahr} {betrag} {tmp}")
                             pass  # hier kann auch das Jahr anders gesetzt werden
 
-                # logger.info(f"... ve {veListOut=}")
-
-            # -- Vermerke, update im Vermerk
+            # -- 7 Vermerke, update im Vermerk
             vermerkOut = Extract.extractVermerk(item, "T", ref=titelRef)
 
-            # -- erläuterung normal 2 spaltig
+            # -- 8 Erläuterungen
+            # -- 8.1 normale Form
             gesamtErl = Const.getStuff(item, "erlaeuterung", "edt", "block")
             erlOut = Extract.extractErlaeuterung(gesamtErl, adr, ref=titelRef)
-
-            # -- Erläuterung xx Förderung
+            # -- 8.2 Erläuterung xx Förderung
             gesamtErl1 = Const.getAsList(Const.getStuff(item, "erlaeuterung", "zeliste"))
             erlOut2 = Extract.extractErlaeuterung2(gesamtErl1, adr, ref=titelRef)
-
-            # -- Erläuterung mitveranschlagt
+            # -- 8.3 Erläuterung mitveranschlagt
             titelMitList = []
             mitveranschlagtListe = Const.getAsList(Const.getStuff(item, "erlaeuterung", "tmp", "block", "erl-zeile"))
             if mitveranschlagtListe is not None:
@@ -418,7 +356,8 @@ class Extract:
             titelRef.setMitveranschlagt(titelMitList)
 
             # logger.info(f"---- Titel {adr} {flexibilisiert} {betragEinnahme} {betragAusgabe} {len(vermerkOut)=} {len(erlOut)=} {len(erlOut2)=}")
-
+            # -- 9. Cross Referenzen der Erläuterungen und der Vermerke erstellen, nachdem beide Objektearten zum
+            #       vollständig angelegt sind
             if len(vermerkOut) > 0:
                 Extract.analyseCrossNr2(ref=titelRef)
                 if len(erlOut) == 0 and len(erlOut2) == 0:
@@ -435,6 +374,154 @@ class Extract:
                             Const.anyCounter[6] += 1
                         else:
                             pass
+
+    @staticmethod
+    def extractVermerk(paraVermerk, parObjekt, ref=None):
+        """
+        Ermittelt zur Referenz die Vermerke - es können keine, ein oder mehrere Vermerke vorliegen
+        :param paraVermerk: Daten des Titels aus dem XML
+        :param parObjekt:   String für das Objekt - "T" für Titel usw.
+        :param ref:         Referenz des Titelobjektes
+        :return:
+        """
+        # logger.info(f"  -->  paraVermerk={paraVermerk} {type(paraVermerk)=} " )
+        resultList = []  # ??
+        if isinstance(paraVermerk, dict):
+            # -- 1. Vermerkinformationen aufbereiten übergreifend
+            adr = paraVermerk["@adr"]
+            epl = paraVermerk["@epl"]
+            kap = paraVermerk["@kap"]
+            ea = paraVermerk["@ea"]
+            tgr = paraVermerk["@tgr"] + ea
+            titel = paraVermerk.get("@titel")  # nicht bei Titelgruppe gesetzt
+            # logger.info(f"  -->  Vermerke für epl={epl} kap={kap} tgr={tgr} titel={titel}")
+            vermerkeList = Const.getAsList(Const.getStuff(paraVermerk, "haushaltsvermerk", "block"))
+            if vermerkeList is None:
+                return resultList  # ohne halt
+            # 2 -- Vermerke auswerten
+            for item in vermerkeList:
+                # -- 2.1 Vermerknr
+                vermerknr = item.get("@adr")
+                if vermerknr is None:
+                    vermerknr = item.get("@nr")
+                    if vermerknr is None:
+                        vermerknr = "-"
+                # -- 2.2 Typ und Art
+                tmp = item.get("@typ")
+                vermerkTyp = tmp.replace("TYP", "")[0:2]
+                vermerkArt = Const.cleanText(item.get("@info"))
+
+                # -- 2.3 Vermerktext
+                s = ""
+                vermerketext = Const.getStuff(item, "text")
+                if isinstance(vermerketext, list):
+                    for item2 in vermerketext:
+                        if isinstance(item2, dict):  # fett zB
+                            tmptext = " " + item2["#text"] + " "
+                        else:
+                            tmptext = item2
+                        s = s + tmptext
+                elif isinstance(vermerketext, str):
+                    # logger.info(f"{adr} {vermerketext=} ")
+                    s = vermerketext
+                elif isinstance(vermerketext, dict):
+                    #if adr == "251498101":
+                    #    logger.info(f" Dict  {vermerketext=}")
+                    s = vermerketext.get("#text")
+                    if s is None:
+                        s1 = vermerketext.get("fett")
+                        fett = True
+                        if isinstance(s1, list):
+                            s = " ".join(s1)
+                        elif isinstance(s1, str):
+                            s = s1
+                        elif isinstance(s1, dict):
+                            s = s1.get("#text")
+                        elif s is None:
+                            # s = "Nix"
+                            logger.info(f"    {s=} {s1=}  {vermerketext=} -- ohne --")
+                # if adr == "300468570":
+                #    logger.info(f"  Text in  {vermerketext=} ")
+                #    logger.info(f"  Text out {s=}  ")
+                tmp = s.replace("Nr.", "NrX")
+                s4 = tmp + " "  # Const.cleanText(tmp)
+                # logger.info(f"  -->  {textvermerk=} ")
+
+                '''
+                # -- verbindlich oder nicht extrahieren
+                #    ab 2025 sind die VVE in der Vermerkklasse besser aufzufinden
+                vb = ""
+                pos1 = re.search(r" verbindlich", textvermerk, flags=re.IGNORECASE)
+                if pos1:
+                    if re.search(r"verbindlich. ", textvermerk):
+                        vb = "vb1"
+                        # logger.info(f"  XverbindlichX {vermerknr} {vermerkTyp} {textvermerk=}  {pos1=}")
+                    elif re.search(r"sind verbindlich", textvermerk):  # re.search(r"sind.", textvermerk, flags=re.IGNORECASE):
+                        vb = "vb2"
+                        # logger.info(f"  YverbindlichY {vermerknr} {vermerkTyp} {textvermerk=}  {pos1=}")
+                    else:
+                        vb = "vb3"
+                        # logger.info(f"  RverbindlichY {vermerknr} {vermerkTyp} {textvermerk=}  {pos1=}")
+                if vb > "":
+                    Const.anyCounter[2] += 1
+                '''
+                # -- suchen der Erläuterung hier
+
+                erl = ""
+                erlList = Extract.findTextErlaeuterung(s4)
+                #
+                s4 = Const.cleanText(tmp)
+                if len(s4) == 0:  # keine Übernahme eines Vermerkes ohne Text
+                    return resultList
+                # -
+                #if vb > "" and erl > "":
+                #    Const.anyCounter[4] += 1
+
+                # -- fortschreiben
+                vb = ""
+                erlInfo = []  # Feedback der Erläuterung
+                # eintrag = [parObjekt, adr 1, epl 2, kap 3, tgr 4, titel 5, vermerkTyp 6, vermerkArt 7, vermerknr 8, textvermerk 9, erlList 10, erl 11, vb 12, erlInfo 13] # in analyse from 14  from t0 15 rest 16
+                eintrag = [parObjekt, adr, epl, kap, tgr, titel, vermerkTyp, vermerkArt, vermerknr, s4, erlList, erl,
+                           vb, erlInfo]  # in analyse 13 werden titelin titelout
+
+                art1 = re.findall(r"art=(.*?),", vermerkArt)
+                art2 = re.findall(r"kennung=(.{3})", vermerkArt)
+                vermerkRef = Vermerk(adr, ref=ref)
+                vermerkRef.setNr(vermerknr)
+                vermerkRef.setText(s4)
+                vermerkRef.setVermerkAnker(parObjekt)
+                vermerkRef.setVermerkTyp(vermerkTyp)
+                vermerkRef.setVermerkArt(art1)
+                vermerkRef.setVermerkKennung(art2)
+                vermerkRef.setErlNrSuch(erlList)
+                #vermerkRef.setVerbindlich(vb)
+                Const.anyCounter[20] += 1
+
+                # vb festlegen
+                # - vb wird oben hier gesetzt für Vermerk
+                # - erlList wird hier gesetzt
+                # - erlinfo wird im Titel durch Aufruf der Crossanalyse gesetzt enthält "Nr. Erl Status E1 E2 Nr des Vermerks]
+                #
+                fromList, toList, restList = Demo.analyseVermerk(eintrag,
+                                                                 ref=vermerkRef)  # return [fromList, toList, cat, richtung, betragInfo]
+                eintrag.append(fromList)
+                eintrag.append(toList)
+                eintrag.append(restList)
+
+                resultList.append(eintrag)
+
+                """
+                tmpList = vermerkologieDict.get(vermerkTyp)
+                if tmpList is None:
+                    vermerkologieDict.update({vermerkTyp:[eintrag]})
+                else:
+                    tmpList.append(eintrag)
+                    vermerkologieDict.update({vermerkTyp:tmpList})
+                """
+        else:
+            Const.protolollfehler(paraVermerk.adr, "Vermerk nicht Dict", "Anpassen ")
+            logger.info(f"extractVermerke kein Dict für Vermerke {paraVermerk=}")
+        return resultList
 
     @staticmethod
     def extractErlaeuterung(gesamtErl, adr, ref=None):
@@ -683,170 +770,36 @@ class Extract:
             tmpList.append(erlOut2)
             Extract.erlaeuterungDict.update({typ: tmpList})
 
-    @staticmethod
-    def extractVermerk(paraVermerk, parObjekt, ref=None):
-        # logger.info(f"  -->  paraVermerk={paraVermerk} {type(paraVermerk)=} " )
-        resultList = []
-        if isinstance(paraVermerk, dict):
-            adr = paraVermerk["@adr"]
-            epl = paraVermerk["@epl"]
-            kap = paraVermerk["@kap"]
-            ea = paraVermerk["@ea"]
-            tgr = paraVermerk["@tgr"] + ea
-            titel = paraVermerk.get("@titel")  # nicht bei Titelgruppe gesetzt
-            # logger.info(f"  -->  Vermerke für epl={epl} kap={kap} tgr={tgr} titel={titel}")
-            vermerkeList = Const.getAsList(Const.getStuff(paraVermerk, "haushaltsvermerk", "block"))
-            if vermerkeList is None:
-                return resultList  # ohne halt
-            for item in vermerkeList:
-                # -- 1 vermerkadr und typ übernehmen
-                s = ""
-                vermerknr = item.get("@adr")
-                if vermerknr is None:
-                    vermerknr = item.get("@nr")
-                    if vermerknr is None:
-                        vermerknr = "-"
-                tmp = item.get("@typ")
-                vermerkTyp = tmp.replace("TYP", "")[0:2]
-                vermerkArt = Const.cleanText(item.get("@info"))
-
-                # -- 2 String bauen
-                vermerketext = Const.getStuff(item, "text")
-                tmptext = ""
-                if isinstance(vermerketext, list):
-                    for item2 in vermerketext:
-                        if isinstance(item2, dict):  # fett zB
-                            tmptext = " " + item2["#text"] + " "
-                        else:
-                            tmptext = item2
-                        s = s + tmptext
-                elif isinstance(vermerketext, str):
-                    # logger.info(f"{adr} {vermerketext=} ")
-                    s = vermerketext
-                elif isinstance(vermerketext, dict):
-                    if adr == "251498101":
-                        logger.info(f"AAAZZZAAA Dict  {vermerketext=}")
-                        logger.info(f"AAAZZZAAA Dict  {item=}")
-                    s = vermerketext.get("#text")
-                    if s is None:
-                        s1 = vermerketext.get("fett")
-                        fett = True
-                        if isinstance(s1, list):
-                            s = " ".join(s1)
-                        elif isinstance(s1, str):
-                            s = s1
-                        elif isinstance(s1, dict):
-                            s = s1.get("#text")
-                        elif s is None:
-                            # s = "Nix"
-                            logger.info(f"    {s=} {s1=}  {vermerketext=} -- ohne --")
-                # if adr == "300468570":
-                #    logger.info(f"  Text in  {vermerketext=} ")
-                #    logger.info(f"  Text out {s=}  ")
-                tmp = s.replace("Nr.", "NrX")
-                s4 = tmp + " "  # Const.cleanText(tmp)
-                # logger.info(f"  -->  {s4=} ")
-                # -- verbindlich oder nicht extrahieren
-                #    ab 2025 sind die VVE in der Vermerkklasse besser aufzufinden
-                vb = ""
-                pos1 = re.search(r" verbindlich", s4, flags=re.IGNORECASE)
-                if pos1:
-                    if re.search(r"verbindlich. ", s4):
-                        vb = "vb1"
-                        # logger.info(f"  XverbindlichX {vermerknr} {vermerkTyp} {s4=}  {pos1=}")
-                    elif re.search(r"sind verbindlich", s4):  # re.search(r"sind.", s4, flags=re.IGNORECASE):
-                        vb = "vb2"
-                        # logger.info(f"  YverbindlichY {vermerknr} {vermerkTyp} {s4=}  {pos1=}")
-                    else:
-                        vb = "vb3"
-                        # logger.info(f"  RverbindlichY {vermerknr} {vermerkTyp} {s4=}  {pos1=}")
-                if vb > "":
-                    Const.anyCounter[2] += 1
-                # -- suchen der Erläuterung hier
-                erl = ""
-                erlList = Extract.findTextErlaeuterung(s4)
-                #
-                s4 = Const.cleanText(tmp)
-                if len(s4) == 0:  # keine Übernahme eines Vermerkes ohne Text
-                    return resultList
-                # -
-                if vb > "" and erl > "":
-                    Const.anyCounter[4] += 1
-
-                # -- fortschreiben
-                erlInfo = []  # Feedback der Erläuterung
-                # eintrag = [parObjekt, adr 1, epl 2, kap 3, tgr 4, titel 5, vermerkTyp 6, vermerkArt 7, vermerknr 8, s4 9, erlList 10, erl 11, vb 12, erlInfo 13] # in analyse from 14  from t0 15 rest 16
-                eintrag = [parObjekt, adr, epl, kap, tgr, titel, vermerkTyp, vermerkArt, vermerknr, s4, erlList, erl,
-                           vb, erlInfo]  # in analyse 13 werden titelin titelout
-
-                art1 = re.findall(r"art=(.*?),", vermerkArt)
-                art2 = re.findall(r"kennung=(.{3})", vermerkArt)
-                vermerkRef = Vermerk(adr, ref=ref)
-                vermerkRef.setNr(vermerknr)
-                vermerkRef.setText(s4)
-                vermerkRef.setVermerkAnker(parObjekt)
-                vermerkRef.setVermerkTyp(vermerkTyp)
-                vermerkRef.setVermerkArt(art1)
-                vermerkRef.setVermerkKennung(art2)
-                vermerkRef.setErlNrSuch(erlList)
-                # vermerkRef.addErlInfo(erlInfo)
-                vermerkRef.setVerbindlich(vb)
-                Const.anyCounter[20] += 1
-
-                # vb festlegen
-                # - vb wird oben hier gesetzt für Vermerk
-                # - erlList wird hier gesetzt
-                # - erlinfo wird im Titel durch Aufruf der Crossanalyse gesetzt enthält "Nr. Erl Status E1 E2 Nr des Vermerks]
-                #
-                fromList, toList, restList = Demo.analyseVermerk(eintrag,
-                                                                 ref=vermerkRef)  # return [fromList, toList, cat, richtung, betragInfo]
-                eintrag.append(fromList)
-                eintrag.append(toList)
-                eintrag.append(restList)
-
-                resultList.append(eintrag)
-
-                """
-                tmpList = vermerkologieDict.get(vermerkTyp)
-                if tmpList is None:
-                    vermerkologieDict.update({vermerkTyp:[eintrag]})
-                else:
-                    tmpList.append(eintrag)
-                    vermerkologieDict.update({vermerkTyp:tmpList})
-                """
-        else:
-            logger.info(f"extractVermerke kein Dict für Vermerke {paraVermerk=}")
-        return resultList
 
     # --------------- Hier weitere Funktionen
-    def findTextErlaeuterung(s4):
-        pos2 = re.search(r"Erläuterung", s4, flags=re.IGNORECASE)
+    def findTextErlaeuterung(textvermerk):
+        pos2 = re.search(r"Erläuterung", textvermerk, flags=re.IGNORECASE)
         erlList = []
         if pos2:
             Const.anyCounter[3] += 1
             # Normalform  "xxx zu Nr 123 der Erläuterungen"
             pattern = r"zu NrX"
-            posA = [m.start() for m in re.finditer(pattern, s4)]
+            posA = [m.start() for m in re.finditer(pattern, textvermerk)]
             if len(posA) == 0:
                 pattern = r"zu  NrX"
-                posA = [m.start() for m in re.finditer(pattern, s4)]
+                posA = [m.start() for m in re.finditer(pattern, textvermerk)]
             pattern = r"Erläuterung"
-            posE = [m.start() for m in re.finditer(pattern, s4)]
+            posE = [m.start() for m in re.finditer(pattern, textvermerk)]
             if len(posA) > 0 and len(posE) > 0:
                 if posA[0] > posE[0]:
                     # Sonderform "Erläuterungen zu Nr 123 sind"
                     pattern = r"sind"
-                    posE = [m.start() for m in re.finditer(pattern, s4)]
+                    posE = [m.start() for m in re.finditer(pattern, textvermerk)]
                     if not len(posE) > 0:
                         erl = "erl?"
-                        logger.info(f"   Vermerk mit Erläuterung und Nr Fehler im String {s4}")
-                        s2 = s4[posA[0]:]
+                        logger.info(f"   Vermerk mit Erläuterung und Nr Fehler im String {textvermerk}")
+                        s2 = textvermerk[posA[0]:]
                     else:
                         erl = "erl2"
-                        s2 = s4[posA[0]:posE[0]]
+                        s2 = textvermerk[posA[0]:posE[0]]
                 else:
                     "Erl1"
-                    s2 = s4[posA[0]:posE[0]]
+                    s2 = textvermerk[posA[0]:posE[0]]
                 pattern = r"\b\d+(?:\.\d+)*\b"
                 erlList = re.findall(pattern, s2)
         return erlList
@@ -877,6 +830,12 @@ class Extract:
 
     @staticmethod
     def getAbstimmsummeEpl(v, ref=None):
+        """
+        Trägt die Abstimmsummen aus dem Datendict in das Epl Objekt ein 1
+        :param v: Dict mit den Epl-Informationen
+        :param ref: aktuelles Epl Objekt
+        :return:
+        """
         if not isinstance(v, dict):
             return 0, 0
         einnahmen = "0"
@@ -1045,13 +1004,13 @@ class Extract:
 
     @staticmethod
     def getText(parDict):
-        # für Epl Kap AnlageKap
-        # logger.info(f"  -->  text={parDict}")
-        aktText = "Nix gefunden"
+        """
+        Einlesen Text via die Tags Bezeichnung Zweck Text
+        :param parDict:
+        :return:
+        """
+        aktText = "Kein Text enthalten"
         if isinstance(parDict, dict):
             aktText = parDict["bezeichnung"]["zweck"]["text"]
-        # logger.info(f"  -->  {aktText=}")
-        #    tmp = Const.cleanText(aktText[1])
-        #    aktText[1] = tmp
         return Const.cleanText(aktText)
 

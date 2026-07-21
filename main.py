@@ -1,4 +1,4 @@
-# FPL Schnittstelle Demo
+# FPL Schnittstelle
 #
 import logging
 import os
@@ -89,13 +89,13 @@ if __name__ == ('__main__'):
         headerVersion1 = headerVersion.replace(" ","")
         headerVersion2 = headerJahr + headerVersion1 # identifiziert eine Version
         versionRef = Version.addVersion(headerVersion2) # ggf. Anlagen der Version
-        versionRef.setFilename(headerText) #
+        versionRef.setHeaderText(headerText) #
         logger.info(f"Import von Header {headerVersion2=} Version {versionRef.version=} aus Text {headerText=}")
 
         # -- 2.4 Aufbereitung des Epl
         dateiname = fx.split("\\") # Das Verzeichnis interessiert nicht
         Const.protokoll("Datei",dateiname[-1],f"{headerInfo} Version {headerVersion1} ")
-        Extract.extractEpl(data, f)
+        Extract.extractEplKap(data, f)
         # --- Abstimmung alt deprecated
         logger.info(f"   ---  Ende Epl Abstimmung Ende Epl  ")
         logger.info(f"        Summe hier {Const.anyCounter[16]=} {Const.anyCounter[17]=}")
@@ -146,7 +146,7 @@ if __name__ == ('__main__'):
     # -- 5 Ausgeben der CSV
     # CSV erstellen, Name aus letztem XML Vorspann siehe oben.
     for version, versionRef in Version.versionDict.items():
-        filename = versionRef.getFilename()
+        filename = versionRef.getHeaderVersionText()
         theCSV = Fpl2CSV()
         for k,v in versionRef.invertedHaushaltsObjektDict.items():
             theCSV.load(v)

@@ -1,5 +1,5 @@
 """
-Modul für die Haushalsobjekte und die Versionen der Haushaltsobjekte
+Modul für die Haushaltsobjekte und die Versionen der Haushaltsobjekte
 
 """
 import logging
@@ -14,13 +14,26 @@ logger.setLevel(logging.INFO)
 
 class Version:
     """
-
+    Klasse zur Verwaltung der Versionen. Eine Version ist identifiziert aus dem Jahr und dem Eintrag aus der Fpl,
+    wie "H07" oder "H08" z.B. 2025. Wird nur ein Haushaltsjahr importiert, gibt es nur eine Version.
+    Das Dict in der Klasse versionDict enthält die angelegte(n) Versio(en).
     """
     @staticmethod
     def getVersion():
+        """
+        Gibt die aktuelle Version zurück, aktuelle immer aktVersion[0]
+        :return: aktuelle Version (immer aktVersion[0]) - muss keine Liste sein
+        """
         return Version.aktVersion[0]
+
     @staticmethod
     def addVersion(version):
+        """
+        Erzeugt ggf. ein neues Versionsobjekt. Je xml Datei zu einem Epl. wird geprüft, ob dies eine neue Version ist.
+        :param version: Haushaltsjahr + irgendetwas, was die Versionen in der FPL unterscheidet.
+        :return: die Ref auf die neu angelegte oder die bereits vorhandene Version
+
+        """
         tmp = Version.versionDict.get(version)
         if tmp is None:
             aktVersionRef = Version(version)
@@ -29,34 +42,51 @@ class Version:
             return aktVersionRef
         else:
             return tmp
+
     @staticmethod
     def genDelta():
-        #deltaDict = {}
-        # Alles Einladen und vergleichen auf der Adr
+        """
+        Ordnet jedem Titel  den Eintrag (Referenz auf Version und Titel) zu. Einträge stehen am Ende in deltaDict.
+        DeltaDict ist dann Basis für die Aufbereitung.
+        :return:
+        """
         for version, versionRef in Version.versionDict.items():
             for adr, titelRef in versionRef.titelDict.items():
                 compareList = Version.deltaDict.get(adr)
                 if compareList is None:
-                    compareList = [[versionRef, titelRef]]
+                    compareList = [[versionRef, titelRef]] # erstmals ist der Titel da
                 else:
-                    compareList.append([versionRef, titelRef])
+                    compareList.append([versionRef, titelRef]) # Titel ist in anderer Version angelegt
                 Version.deltaDict.update({adr:compareList})
 
     @staticmethod
     def writeDelta(csvObjekt):
-        for adr, refList in Version.deltaDict.items():
+        """
+        Ausgeben des Delta gesamt
+        :param csvObjekt: Referenz auf das csvObjekt. Warum auch immer, loadDelta im CSV macht die Aufbereitung je Titel
+        :return:
+        """
+        for adr, refList in Version.deltaDict.items():  # d.h. je Titel
             #logger.info(f"writeDelta {adr=} {refList=} {type(csvObjekt)=}")
-            csvObjekt.loadDelta(adr, refList)
+            csvObjekt.loadDelta(adr, refList) # je Titel
 
 
     versionDict = {}
-    deltaDict: dict[str, list] = {} # titel:[versionRef, titelRef] ist der Inhalt
     aktVersion = [None] # aktuelle Version beim Laden, siehe Main, welches Feld der XML das ist
 
+    deltaDict: dict[str, list] = {} # titel:[versionRef, titelRef] ist der Inhalt, für die Aufbreitung
+
     def __init__(self, version):
+        """
+        Anlegen der Version, nur durch addVersion
+        :param version:
+        """
         self.version = version
-        self.filename = ""
-        # Nutzerdaten des Objekts
+        self.headerText = ""
+        # Nutzerdaten des Objekts, hier dürfen sich alle Haushaltsobjekte selbst eintragen.
+        # Die normalen Dict haben die Referenz und die Adr. Wozu die Invertets?
+        # Nebenbei: Auf getter und setter verzichtet ...
+        # Nebenbei: mE nur Titeldict benutzt.
         self.haushaltsObjektDict = {}
         self.invertedHaushaltsObjektDict = {}
         self.titelDict = {}
@@ -76,14 +106,19 @@ class Version:
         self.vermerkTitelDict = {}
         self.invertedVermerkTitelDict = {}
 
-    def setFilename(self, filename):
-        self.filename = filename
+    def setHeaderText(self, headerText):
+        """
+        Text aus dem Header
+        :param headerText:
+        :return:
+        """
+        self.headerText = headerText
 
     def getStrVersion(self):
         return self.version
 
-    def getFilename(self):
-        return self.filename + self.version
+    def getHeaderVersionText(self):
+        return self.headerText + self.version
 
     def infoVersion(self):
         s = []
@@ -294,10 +329,12 @@ class HaushaltsObjekt():
             ref = ref.hhObjektRef
             if ref is None:
                 break
+
     def setAbstimmungEinnahmen(self, betragAbstimmung):
         self.abstimmungEinnahmen = betragAbstimmung
         if self.getKap() >= "90":
             self.abstimmungEinnahmen90 = betragAbstimmung
+
     def setAbstimmungAusgaben(self, betragAbstimmung):
         self.abstimmungAusgaben = betragAbstimmung
         if self.getKap() >= "90":
@@ -385,17 +422,22 @@ class Titel(HaushaltsObjekt):
 
     def setFunktion(self, funktion):
         self.funktion = funktion
+
     def setZweck(self, zweck):
         self.zweck = zweck
+
     def setStatus(self, status):
         self.status = status
+
     def setBereichskennzeichen(self, bereichsKennzeichen):
         self.bereichsKennzeichen = bereichsKennzeichen
+
     def setFlexKennzeichen(self, flexKennzeichen):
         self.flexKennzeichen = flexKennzeichen
 
     def addVE(self, jahr, betrag):
         self.ve.append([jahr, betrag])
+
     def getSummeVE(self):
         summe = 0
         anzahl = 0
@@ -534,8 +576,9 @@ class Vermerk(HaushaltsObjekt):
         ref.addVermerkRef(self) # r
 
         self.versionRef = Version.getVersion()
-        self.versionRef.vermerkDict.update({self.adr: self})
-        self.versionRef.invertedVermerkDict.update({self: self.adr})
+        if self.versionRef is not None:
+            self.versionRef.vermerkDict.update({self.adr: self})
+            self.versionRef.invertedVermerkDict.update({self: self.adr})
         Vermerk.vermerkDict.update({self.adr: self})
         Vermerk.invertedVermerkDict.update({self:self.adr})
 
@@ -575,8 +618,8 @@ class Vermerk(HaushaltsObjekt):
     #def setInfo(self, info):
     #    self.info = info
 
-    def setVerbindlich(self, verbindlich):
-        self.verbindlich = verbindlich
+    # def setVerbindlich(self, verbindlich):
+    #    self.verbindlich = verbindlich
 
 
     def setCat(self, cat):
@@ -707,8 +750,9 @@ class Kap(HaushaltsObjekt):
         self.setHash(self.text)
         self.text = text
         self.versionRef = Version.getVersion()
-        self.versionRef.kapDict.update({self.adr: self})
-        self.versionRef.invertedKapDict.update({self: self.adr})
+        if self.versionRef is not None:
+            self.versionRef.kapDict.update({self.adr: self})
+            self.versionRef.invertedKapDict.update({self: self.adr})
 
 class Tgr(HaushaltsObjekt):
     tgrDict = {}
