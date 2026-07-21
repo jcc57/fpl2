@@ -13,6 +13,9 @@ logger.setLevel(logging.INFO)
 
 
 class Version:
+    """
+
+    """
     @staticmethod
     def getVersion():
         return Version.aktVersion[0]

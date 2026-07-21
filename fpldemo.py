@@ -2,7 +2,7 @@
 Klasse (statisch) für die Analyse der Vermerke und deren Objekten
 """
 
-from hHh import VermerkObjekt
+from fplObjects import VermerkObjekt
 from fpl2util import Const
 import logging
 import re
@@ -14,11 +14,18 @@ logger.setLevel(logging.INFO)
 
 class Demo:
     """
-    Analyse der Vermerktexte
+    Analyse der Vermerktexte, um die Vermerkobjekte zu erzeugen
     """
 
     @staticmethod
     def analyseVermerk(parVermerk, ref=None):
+        """
+
+        :param parVermerk:
+        :param ref:
+        :return:
+        """
+
         # Analyse je Vermerk zum Titel, ref ist der Vermerk
         parTyp = parVermerk[6]
         parKennung = ref.getVermerkKennung()

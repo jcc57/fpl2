@@ -7,7 +7,7 @@ import os
 import csv
 import logging
 
-from hHh import Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt , VermerkTitel
+from fplObjects import Epl, Kap, Tgr, Titel, Vermerk, Erl, VermerkObjekt , VermerkTitel
 from fpl2util import Const
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)

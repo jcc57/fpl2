@@ -1,5 +1,5 @@
 """
-File enthält nur statische Klassen
+File enthält Protokoll
 """
 
 import logging
@@ -18,7 +18,8 @@ class Const:
     """
     protoTab = []  # für das Protokoll die Ausgabedaten
     protoFields = ["Wo", "Was", "Hinweis"]  # und die Überschriften
-    anyCounter = [0] * 40  # irgendwelche Zähler
+    anyCounter = [0] * 40  # irgendwelche Zähle
+    isOk = True
 
     @staticmethod
     def protokoll(f1, f2, f3):
@@ -31,6 +32,12 @@ class Const:
         """
         logger.info(f"Protokoll {f1, f2, f3}")
         Const.protoTab.append([f1, f2, f3])
+
+    @staticmethod
+    def protolollfehler(f1, f2, f3):
+        Const.isOk = False
+        Const.protokoll(f1, f2, f3)
+
 
     @staticmethod
     def getTitelCSV(titel):
@@ -63,7 +70,7 @@ class Const:
         Liest die Datei binär ein, erkennt Encoding automatisch,
         ersetzt <fett>, </fett>, <br/> durch Leerzeichen
         und schreibt die Datei zurück als utf-8.
-        Achtung: überschreibt die Datei direkt.
+        Achtung: Hier nur einfachste Lösung, überschreibt die Originaldatei direkt.
         """
         # Datei binär einlesen
         with open(path, "rb") as f:
@@ -86,7 +93,7 @@ class Const:
             if "<ins>" in line:
                 logger.info(f"Gefunden    --> {line.strip()}")
             new_lines.append(line)
-        # Datei wieder als UTF-8 speichern
+        # Datei als UTF-8 speichern
         with open(path, "w", encoding="utf-8") as f:
             f.writelines(new_lines)
 
