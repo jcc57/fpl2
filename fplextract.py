@@ -1,9 +1,10 @@
 """
-Enthält statische Klasse Extract, die alle Funktionen enthält, um aus den im Dict liegenden XML Daten die
-Haushaltsobjekte der Reihe nach anzulegen (Epl, Kap, Tgr, Titel, Vermerke und Erläuterungen).
-Die in den Text der Vermerke liegenden Informationen sind getrennt in fpldemo abgelegt. Grundidee ist,
-das diese Daten eines Tages die fpl direkt liefert.
-Hinweis zur Abstimmung. Der elegante Weg ist, diese nur über die Objekte abzuwickeln
+Enthält die statische Klasse Extract, die alle Funktionen enthält, um aus den im vorab in Dicts liegenden XML Daten die
+Haushaltsobjekte der Reihe nach anlegt (Epl, Kap, Tgr, Titel, Vermerke und Erläuterungen).
+Die in den Text der Vermerke liegenden Informationen sind getrennt in fpldemo erstellt, da es die Grundidee ist,
+dass diese Daten eines Tages die fpl direkt liefert.
+
+Hinweis zur Abstimmung: Der elegante Weg ist, diese nur über die Objekte abzuwickeln
 """
 
 import logging
@@ -160,11 +161,11 @@ class Extract:
                     pass # andere Tags am Kapitel
 
     @staticmethod
-    def extractKapitelEinAus(inkap, text, op=None, kapRef=None):
+    def extractKapitelEinAus(inkap, textea, op=None, kapRef=None):
         """
         Extraktion unterhalb des Kapitels die Tags für Einnahmen oder Ausgaben
         :param inkap: dict mit den Daten
-        :param text: "Einnahmen" oder "Ausgaben"
+        :param textea: "Einnahmen" oder "Ausgaben"
         :param op: "flex" oder leer, bei Anlagen nur leer
         :param kapRef: Referenz des Kapitelobjektes
         :return:
@@ -176,7 +177,7 @@ class Extract:
             #        die Projektförderung ist immer nur am Titel, nicht an Einnahmen Ausgaben des Kapitels
             kapitelVermerke = Const.getStuff(inkap, "tit-vermerk")
             if kapitelVermerke is not None:
-                Extract.extractVermerk(kapitelVermerke, "K", ref=kapRef)
+                Extract.extractVermerk(kapitelVermerke, "K", ref=kapRef, textea=textea)
                 # -- Erläuterungen nur dann, wenn auch Vermerke im Spiel sind ...
                 gesamtErl = Const.getStuff(kapitelVermerke, "erlaeuterung", "edt", "block")
                 Extract.extractErlaeuterung(gesamtErl, aktAdr, ref=kapRef)
@@ -376,7 +377,7 @@ class Extract:
                             pass
 
     @staticmethod
-    def extractVermerk(paraVermerk, parObjekt, ref=None):
+    def extractVermerk(paraVermerk, parObjekt, ref=None, textea=None):
         """
         Ermittelt zur Referenz die Vermerke - es können keine, ein oder mehrere Vermerke vorliegen
         :param paraVermerk: Daten des Titels aus dem XML
@@ -387,7 +388,7 @@ class Extract:
         # logger.info(f"  -->  paraVermerk={paraVermerk} {type(paraVermerk)=} " )
         resultList = []  # ??
         if isinstance(paraVermerk, dict):
-            # -- 1. Vermerkinformationen aufbereiten übergreifend
+            # -- 1. Übergreifende Daten für alle Vermerke zum Ankerobjekt
             adr = paraVermerk["@adr"]
             epl = paraVermerk["@epl"]
             kap = paraVermerk["@kap"]
@@ -395,18 +396,19 @@ class Extract:
             tgr = paraVermerk["@tgr"] + ea
             titel = paraVermerk.get("@titel")  # nicht bei Titelgruppe gesetzt
             # logger.info(f"  -->  Vermerke für epl={epl} kap={kap} tgr={tgr} titel={titel}")
+            #
+            # -- 2. Vermerke auswerten
             vermerkeList = Const.getAsList(Const.getStuff(paraVermerk, "haushaltsvermerk", "block"))
             if vermerkeList is None:
                 return resultList  # ohne halt
-            # 2 -- Vermerke auswerten
             for item in vermerkeList:
-                # -- 2.1 Vermerknr
+                # -- 2.1 Nr des Vermerks (liegt nur ein Vermerk vor, gibt es keine Nummer)
                 vermerknr = item.get("@adr")
                 if vermerknr is None:
                     vermerknr = item.get("@nr")
                     if vermerknr is None:
                         vermerknr = "-"
-                # -- 2.2 Typ und Art
+                # -- 2.2 Typ und Art als Metadaten
                 tmp = item.get("@typ")
                 vermerkTyp = tmp.replace("TYP", "")[0:2]
                 vermerkArt = Const.cleanText(item.get("@info"))
@@ -422,7 +424,6 @@ class Extract:
                             tmptext = item2
                         s = s + tmptext
                 elif isinstance(vermerketext, str):
-                    # logger.info(f"{adr} {vermerketext=} ")
                     s = vermerketext
                 elif isinstance(vermerketext, dict):
                     #if adr == "251498101":
@@ -430,7 +431,6 @@ class Extract:
                     s = vermerketext.get("#text")
                     if s is None:
                         s1 = vermerketext.get("fett")
-                        fett = True
                         if isinstance(s1, list):
                             s = " ".join(s1)
                         elif isinstance(s1, str):
@@ -447,35 +447,13 @@ class Extract:
                 s4 = tmp + " "  # Const.cleanText(tmp)
                 # logger.info(f"  -->  {textvermerk=} ")
 
-                '''
-                # -- verbindlich oder nicht extrahieren
-                #    ab 2025 sind die VVE in der Vermerkklasse besser aufzufinden
-                vb = ""
-                pos1 = re.search(r" verbindlich", textvermerk, flags=re.IGNORECASE)
-                if pos1:
-                    if re.search(r"verbindlich. ", textvermerk):
-                        vb = "vb1"
-                        # logger.info(f"  XverbindlichX {vermerknr} {vermerkTyp} {textvermerk=}  {pos1=}")
-                    elif re.search(r"sind verbindlich", textvermerk):  # re.search(r"sind.", textvermerk, flags=re.IGNORECASE):
-                        vb = "vb2"
-                        # logger.info(f"  YverbindlichY {vermerknr} {vermerkTyp} {textvermerk=}  {pos1=}")
-                    else:
-                        vb = "vb3"
-                        # logger.info(f"  RverbindlichY {vermerknr} {vermerkTyp} {textvermerk=}  {pos1=}")
-                if vb > "":
-                    Const.anyCounter[2] += 1
-                '''
-                # -- suchen der Erläuterung hier
-
+                # -- Liste der benutzten Nr. der Erläuterung
                 erl = ""
                 erlList = Extract.findTextErlaeuterung(s4)
                 #
                 s4 = Const.cleanText(tmp)
                 if len(s4) == 0:  # keine Übernahme eines Vermerkes ohne Text
                     return resultList
-                # -
-                #if vb > "" and erl > "":
-                #    Const.anyCounter[4] += 1
 
                 # -- fortschreiben
                 vb = ""
@@ -494,6 +472,7 @@ class Extract:
                 vermerkRef.setVermerkArt(art1)
                 vermerkRef.setVermerkKennung(art2)
                 vermerkRef.setErlNrSuch(erlList)
+                vermerkRef.setTextea(textea)  # nur bei Kapitel: Einnahmen oder Ausgaben
                 #vermerkRef.setVerbindlich(vb)
                 Const.anyCounter[20] += 1
 
@@ -865,6 +844,8 @@ class Extract:
             return 0, 0
         einnahmen = 0
         ausgaben = 0
+        ausOk = True
+        einOk = True
         # -- Ausgaben
         try:
             ausgaben = \
@@ -882,7 +863,8 @@ class Extract:
                 ausgaben = ausgaben.get("@wert")
             except:
                 logger.info(f"   --- Abstimmung Ausgaben Kap ZZZZKKKK nicht gefunden  - keine Datenübernahme ")
-            pass
+                ausOk = False
+                pass
         # --   Einnahmen
         try:
             einnahmen = \
@@ -894,6 +876,7 @@ class Extract:
                 einnahmen = einnahmen.get("@wert")
                 # logger.info(f"einnahmen XXXXXXABCD XXXXXXXXXXXXXXXXX {einnahmen}")
             except:
+                einOk = False
                 logger.info(f"   --- Abstimmung Einnahmen Kapitel ZZZZKKKK nicht gefunden - keine Datenübernahme ")
                 pass
 
@@ -902,14 +885,17 @@ class Extract:
         try:
             inteinnahmen = int(einnahmen)
         except:
-            Const.protokoll("Abstimmung Kapitel: XML-Wert Einnahmen ist nicht auf int umstellbar", f"{einnahmen=}", "")
+            Const.protokollfehler("Abstimmung Kapitel: XML-Wert Einnahmen ist nicht auf int umstellbar", f"{einnahmen=}", "")
         try:
             intausgaben = int(ausgaben)
         except:
-            Const.protokoll("Abstimmung Kapitel: XML-Wert Einnahmen ist nicht auf int umstellbar", f"{einnahmen=}", "")
+            Const.protokollfehler("Abstimmung Kapitel: XML-Wert Einnahmen ist nicht auf int umstellbar", f"{einnahmen=}", "")
         try:
             ref.setAbstimmungEinnahmen(inteinnahmen)
             ref.setAbstimmungAusgaben(intausgaben)
+            ref.setAbstimmungEinnahmenOk(einOk)
+            ref.setAbstimmungAusgabenOk(ausOk)
+            logger.info(f"getAbstimmsummeKap {einOk=} {ausOk=}")
         except:
             Const.protokoll("Abstimmung Kapitel: XML-Wert nicht numerisch", f"{einnahmen=} {ausgaben=}", "")
         return einnahmen, ausgaben

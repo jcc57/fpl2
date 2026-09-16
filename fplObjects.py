@@ -244,6 +244,9 @@ class HaushaltsObjekt():
         self.einnahmen90 = 0
         self.ausgaben90 = 0
         self.reste = 0
+        # -- Daten der Abstimmung in Epl und Kap genutzt
+        self.abstimmungEinnahmenOk = False
+        self.abstimmungAusgabenOk = False
         self.abstimmungAusgaben = 0
         self.abstimmungEinnahmen = 0
         self.abstimmungAusgaben90 = 0
@@ -261,7 +264,7 @@ class HaushaltsObjekt():
         self.versionRef = Version.getVersion()
         self.versionRef.haushaltsObjektDict.update({self.adr + ":" + otyp: self})
         self.versionRef.invertedHaushaltsObjektDict.update({self:subRef})
-
+        # Dicts, veraltert, da sie in die Version gegangen sind
         HaushaltsObjekt.haushaltsObjektDict.update({self.adr + ":" + otyp: self})
         HaushaltsObjekt.invHaushaltsObjektDict.update({self: subRef})
 
@@ -339,6 +342,13 @@ class HaushaltsObjekt():
         self.abstimmungAusgaben = betragAbstimmung
         if self.getKap() >= "90":
             self.abstimmungAusgaben90 = betragAbstimmung
+
+    def setAbstimmungEinnahmenOk(self, flag):
+        logger.info(f"setAbstimmungEinnahmenOk {flag=}")
+        self.abstimmungEinnahmenOk = flag
+
+    def setAbstimmungAusgabenOk(self, flag):
+        self.abstimmungAusgabenOk = flag
 
     def getBetrag(self,op):
         if op == "E":
@@ -554,7 +564,7 @@ class Vermerk(HaushaltsObjekt):
         self.vermerkArt = ""
         self.vermerkBetrag = ""
         self.vermerkAnker = ""
-        self.verbindlich = ""
+        self.textea = ""
 
         self.erlNrSuch = [] # format in vb
         self.erlDict = {}  # benutzte Erläuterungen
@@ -587,28 +597,35 @@ class Vermerk(HaushaltsObjekt):
 
     def setVermerkAnker(self, vermerkAnker):
         self.vermerkAnker = vermerkAnker
+
     def setNr(self, nr):
         self.vermerkNr = nr
+
     def setText(self, text):
         self.text = text
+
     def setVermerkTyp(self, vermerkTyp):
         self.vermerkTyp = vermerkTyp
+
     def setVermerkKennung(self, vkennung):
         if isinstance(vkennung, list):
             if len(vkennung) > 0:
                self.vermerkKennung = vkennung[0]
         else:
             self.vermerkKennung = vkennung
+
     def setVermerkBetrag(self, betrag):
         self.vermerkBetrag = betrag
 
-
     def getVermerkNr(self):
         return self.vermerkNr
+
     def getVermerkKennung(self):
         return self.vermerkKennung
+
     def getVermerkAnker(self):
         return self.vermerkAnker
+
     def getBetragVermerk(self):
         return self.vermerkBetrag
     def setVermerkArt(self, vart):
@@ -618,8 +635,8 @@ class Vermerk(HaushaltsObjekt):
     #def setInfo(self, info):
     #    self.info = info
 
-    # def setVerbindlich(self, verbindlich):
-    #    self.verbindlich = verbindlich
+    def setTextea(self, textea):
+        self.textea = textea
 
 
     def setCat(self, cat):

@@ -27,16 +27,16 @@ if __name__ == ('__main__'):
     # -- 1.2 Eingabeverzeichnis und Dateien festlegen (sollten Parameter werden)
     work = startverzeichnis
     print(work)
-    # erste Ergänzung zu work1
+    # -- erste Ergänzung zu work1
     work1 = os.path.join(work, "xmlfettfrei")
     #work1 = os.path.join(work, "xmls")
-    # zweite Ergänzung zu work2 oder ..2a
+    # -- zweite Ergänzung zu work2 oder ..2a
     #work2 = os.path.join(work1, "test")
     work2 = os.path.join(work1, "2026-2")
     #work2a = os.path.join(work1, "vorl25")
     work2a = os.path.join(work1, "2025-2")
     #work2 = os.path.join(work1, "2024")
-    # dritte Ergänzung auswahl der Files
+    # -- dritte Ergänzung auswahl der Files
     #work3 = os.path.join(work2, "druckstueck_einzelplan_09.xml")
     #work3 = os.path.join(work2, "druckvariante_einzelplan_09.xml")
     #work3 = os.path.join(work2, "epl10_a.xml")
@@ -48,7 +48,7 @@ if __name__ == ('__main__'):
     print(glob.glob(work3))
     filelista = glob.glob(work3a) # ggf. weiteres Verzeichnis usw.
     filelist = glob.glob(work3)
-    filelist = filelista  + filelist  # falls 2 Verzeichnisse z.B. alt und neu benutzt werden (bei Delta)
+    # filelist = filelista  + filelist  # falls 2 Verzeichnisse z.B. alt und neu benutzt werden (bei Delta)
     logger.info(f"Dateiliste {filelist=}")
 
     # -- 2 Verarbeitung aller Files aus der filelist
@@ -60,7 +60,7 @@ if __name__ == ('__main__'):
             #raw = open(fx, "rb").read()
             #print(raw[1000:2000])
             #break
-            Const.replacefett(fx)
+            Const.replacefett(fx) # überschreibt Datei fx.
             logger.info(f"... {fx}")
         # -- 2.2 XML in Dicts umlagern
         with open(fx, encoding="utf-8") as f:
@@ -108,9 +108,9 @@ if __name__ == ('__main__'):
     #  -- 3 Verarbeitung insgesamt je Version
     for version, versionRef in Version.versionDict.items():
         # -- 3.1 TitelReferenzen erstellen
-        HaushaltsObjekt.genTitel(versionRef)
+        # HaushaltsObjekt.genTitel(versionRef)
         # -- 3.2 Titel <-> Titel Beziehungen aufgrund der Vermerke erstellen
-        HaushaltsObjekt.genNetto(versionRef)
+        # HaushaltsObjekt.genNetto(versionRef)
         logger.info(f"Version {versionRef.version=} {versionRef.infoVersion()}")
 
         # -- 3.3 Protokollkrams
@@ -130,8 +130,8 @@ if __name__ == ('__main__'):
         for ref, v in versionRef.invertedKapDict.items():  # Kapitel
             if not ref.isAbstimmungOk:
                 logger.info(
-                    f"Kap {version}  {ref.getAdrCSV()}  {ref.isAbstimmungOk()} Einnahmen {ref.getBetrag("E")} Ausgaben {ref.getBetrag("A")}  EA {ref.getBetrag("EA")} AA {ref.getBetrag("AA")}")
-            logger.info(f"     {ref.getAdrCSV()}  {ref.isAbstimmungOk()} Einnahmen90 {ref.getBetrag("E90")} Ausgaben90 "
+                    f"Kap {version}  {ref.getAdrCSV()}  {ref.isAbstimmungOk()} XML gefunden E-A {ref.abstimmungEinnahmenOk}-{ref.abstimmungAusgabenOk} Einnahmen {ref.getBetrag("E")} Ausgaben {ref.getBetrag("A")}  EA {ref.getBetrag("EA")} AA {ref.getBetrag("AA")}")
+            logger.info(f"     {ref.getAdrCSV()}  {ref.isAbstimmungOk()} XML gefunden E-A {ref.abstimmungEinnahmenOk}-{ref.abstimmungAusgabenOk} Einnahmen90 {ref.getBetrag("E90")} Ausgaben90 "
                         f"{ref.getBetrag("A90")}  EA90 {ref.getBetrag("EA90")} AA90 {ref.getBetrag("AA90")} Einnahmen {ref.getBetrag("E")} Ausgaben {ref.getBetrag("A")}")
         for ref, v in versionRef.invertedEplDict.items():  # Epl
             logger.info(
